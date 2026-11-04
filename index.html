@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STICKY KEYS</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body {
+    margin: 0; height: 100%; background: #0e0d0c; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: Georgia, "Times New Roman", serif;
+  }
+  canvas {
+    display: block; max-width: 100vw; max-height: 100vh;
+    box-shadow: 0 0 80px rgba(0,0,0,.9);
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="960" height="576"></canvas>
+
+<!-- BUILD:SCRIPTS -->
+<script src="src/data/tuning.js"></script>
+<script src="src/core/state.js"></script>
+<script src="src/data/strings.js"></script>
+<script src="src/data/levels.js"></script>
+<script src="src/engine/util.js"></script>
+<script src="src/engine/input.js"></script>
+<script src="src/engine/audio.js"></script>
+<script src="src/engine/fx.js"></script>
+<script src="src/engine/particles.js"></script>
+<script src="src/engine/camera.js"></script>
+<script src="src/game/collision.js"></script>
+<script src="src/game/player.js"></script>
+<script src="src/game/capsfront.js"></script>
+<script src="src/game/rooms.js"></script>
+<script src="src/engine/render.js"></script>
+<script src="src/game/flow.js"></script>
+<script src="src/main.js"></script>
+<!-- /BUILD:SCRIPTS -->
+
+</body>
+</html>

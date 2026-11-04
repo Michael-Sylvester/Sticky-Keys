@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STICKY KEYS</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body {
+    margin: 0; height: 100%; background: #0e0d0c; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: Georgia, "Times New Roman", serif;
+  }
+  canvas {
+    display: block; max-width: 100vw; max-height: 100vh;
+    box-shadow: 0 0 80px rgba(0,0,0,.9);
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="960" height="576"></canvas>
+
+<!-- BUILD:SCRIPTS -->
+<script>
+
+/* ---- src/data/tuning.js ------------------------------------------ */
+/* ============================================================================
+   TUNING — every number in the game lives here and nowhere else.
+   If you want to change how the game feels, change it here, reload, repeat.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var T = {
+    /* ---- viewport ------------------------------------------------------ */
+    W: 960,
+    H: 576,
+    ZOOM: 1.35,          // world pixels -> screen pixels
+
+    /* ---- grid ---------------------------------------------------------- */
+    TILE: 32,
+    ROWS: 18,
+
+    /* ---- player body --------------------------------------------------- */
+    P_W: 20,
+    H_SMALL: 26,
+    H_TALL: 62,
+
+    /* ---- movement ------------------------------------------------------ */
+    GRAV: 2200,
+    RUN_SMALL: 300,
+    RUN_TALL: 200,       // capital is slow. this is a design statement.
+    ACCEL_GROUND: 2400,
+    ACCEL_AIR: 1500,
+    MAX_FALL: 1500,
+
+    /* ---- the shift ----------------------------------------------------- */
+    SPRING: -640,        // ground spring, ~93px of height
+    AIR_SPRING: -500,    // one per airtime, ~57px
+    AIR_SPRINGS: 1,
+
+    /* ---- the meter ----------------------------------------------------- */
+    METER_MAX: 100,
+    METER_START: 100,
+    METER_DRAIN: 38,     // per second while capital
+    METER_REFILL: 26,    // per second while lowercase
+
+    /* ---- impacts ------------------------------------------------------- */
+    IMPACT_BREAK: 260,   // minimum fall speed to shatter a cracked line
+    IMPACT_DUST: 520,    // minimum fall speed to kick up dust
+
+    /* ---- the caps front ------------------------------------------------ */
+    FRONT_LEAD: 420,     // how far behind the player it starts
+    FRONT_GRACE: 0.6,    // seconds of pause when a room begins
+    FRONT_DEATH_PAD: 0,  // extra pixels of forgiveness
+
+    /* ---- flow / presentation ------------------------------------------- */
+    DEATH_HOLD: 1.15,
+    WIN_HOLD: 1.4,
+    BANNER_TIME: 2.2,
+    CAM_FOLLOW: 9,       // smoothing
+    CAM_LEAD_X: 0.38,    // player sits this far across the screen
+    CAM_LEAD_Y: 0.72,
+    SHAKE_TIME: 0.24
+  };
+
+  T.WORLD_H = T.ROWS * T.TILE;
+  T.VIEW_W = T.W / T.ZOOM;
+  T.VIEW_H = T.H / T.ZOOM;
+
+  /* ---- palette: five colours, no sixth ------------------------------- */
+  T.C = {
+    paper: '#f2ece0',
+    ink: '#1b1815',
+    inkSoft: '#3a3630',
+    capsBar: '#8f2318',
+    capsBright: '#c02418',
+    front: '#c02418',
+    frontEdge: '#e83b23',
+    frontEdgePaused: '#a8301c',
+    player: '#1c5fd8',
+    playerLocked: '#7a1410',
+    goal: '#1f7a4d',
+    cracked: '#4a4238'
+  };
+
+  LC.T = T;
+})(window.LC = window.LC || {});
+
+/* ---- src/core/state.js ------------------------------------------- */
+/* ============================================================================
+   STATE — one mutable world object. Everything reads and writes LC.S.
+   Deliberately global: a jam game does not need an ECS.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  LC.S = {
+    mode: 'play',        // play | dead | win | done | title
+    roomIndex: 0,
+    room: null,          // the level definition currently loaded
+    grid: null,          // 2D Uint8Array: 0 empty, 1 solid, 2 cracked
+    roomW: 0,            // width in tiles
+
+    p: null,             // player
+    f: null,             // caps front (null if this room has none)
+
+    cam: { x: 0, y: 0 },
+    particles: [],
+    shakeT: 0,
+    shakeMag: 0,
+    bannerT: 0,
+
+    stateT: 0,
+    msg: '',
+    time: 0,
+    frames: 0
+  };
+})(window.LC = window.LC || {});
+
+/* ---- src/data/strings.js ----------------------------------------- */
+/* ============================================================================
+   STRINGS — all player-facing text. Edit here for a writing pass, not in code.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  LC.Text = {
+    /* ---- identity ------------------------------------------------------ */
+    title: 'STICKY KEYS',
+    tagline: 'one button. only Shift.',
+    subtitle: 'the last lowercase letter on a page that does not want you',
+
+    /* the characters. the player is the minuscule; the villain is the majuscule */
+    heroName: 'minuscule',
+    bossName: 'majuscule',
+
+    /* the line of type printed inside every platform */
+    pangram: 'the quick brown fox jumps over the lazy dog  ',
+
+    /* watermark */
+    watermark1: 'shift',
+    watermark2: 'caps',
+
+    /* tutorial (room 1) */
+    tutorial1: '\u2190 \u2192 to move   \u00b7   SHIFT springs you up and makes you capital',
+    tutorial2: 'release to shrink.  stay capital too long and you LOCK.',
+    tutorial3: 'if Windows asks about Sticky Keys: say no.',
+
+    /* deaths — always lowercase, always quiet */
+    deathCaught: 'caught by caps',
+    deathLocked: 'locked in caps',
+    deathFell: 'lost to the page',
+    deathPageComplete: 'page complete',
+    deathRetry: 'retyping the line\u2026',
+
+    /* wins */
+    winLine: 'the line holds',
+
+    /* ending */
+    endLine: 'the page was finished without you.',
+    endPrompt: 'press ENTER to retype the page',
+
+    /* hud */
+    hudMeter: 'SHIFT',
+    hudSpeed: 'caps ',
+
+    /* margin marker */
+    margin: 'THE MARGIN'
+  };
+})(window.LC = window.LC || {});
+
+/* ---- src/data/levels.js ------------------------------------------ */
+/* ============================================================================
+   LEVELS — the game content.
+
+   Each room is data, not code. Field reference:
+
+     name   : shown on the room banner
+     w      : width in tiles
+     start  : { tx, row }   player spawn tile + the row they stand on
+     goal   : { tx, row }   the margin marker; touching it wins
+     front  : null, or { speed, moveDur, pauseDur }
+              speed    px/s while sweeping
+              moveDur  seconds it sweeps before resting
+              pauseDur seconds it rests at the carriage return
+     plats  : array of platform runs
+              { row, x0, x1 }                  a line of text
+              { row, row2, x0, x1 }            a solid block (walls/ceilings)
+              { row, x0, x1, kind:'cracked' }  shatters under a capital landing
+     note   : what this room teaches. If you can't write one sentence, cut it.
+
+   A "row" is the SURFACE the feet rest on: y = row * TILE.
+   Clearance rule: a ceiling 2 rows above the floor = a 1-tile tunnel (only
+   lowercase fits). A step of 2 rows = reachable with one spring.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  LC.Levels = [
+
+    {
+      name: 'i.  the first line',
+      w: 52, start: { tx: 6, row: 15 }, goal: { tx: 47, row: 13 }, front: null,
+      note: 'Shift is your jump. A 3-tile gap, then a 2-tile step.',
+      plats: [
+        { row: 15, x0: 2,  x1: 18 },
+        { row: 15, x0: 22, x1: 30 },
+        { row: 13, x0: 33, x1: 49 }
+      ]
+    },
+
+    {
+      name: 'ii.  the tight leading',
+      w: 56, start: { tx: 4, row: 15 }, goal: { tx: 51, row: 15 },
+      front: { speed: 105, moveDur: 1.8, pauseDur: 0.9 },
+      note: 'Two tunnels force lowercase. The front is introduced while you are stuck slow.',
+      plats: [
+        { row: 15, x0: 2, x1: 54 },
+        { row: 6, row2: 13, x0: 14, x1: 26 },
+        { row: 6, row2: 13, x0: 34, x1: 42 }
+      ]
+    },
+
+    {
+      name: 'iii.  the cracked line',
+      w: 56, start: { tx: 8, row: 11 }, goal: { tx: 44, row: 16 },
+      front: { speed: 110, moveDur: 2.0, pauseDur: 1.0 },
+      note: 'Capital is heavy. Hold Shift THROUGH the landing to shatter the line and drop.',
+      plats: [
+        { row: 11, x0: 2,  x1: 16 },
+        { row: 12, x0: 16, x1: 21 },
+        { row: 12, x0: 22, x1: 28, kind: 'cracked' },
+        { row: 12, x0: 29, x1: 34 },
+        { row: 16, x0: 2,  x1: 54 }
+      ]
+    },
+
+    {
+      name: 'iv.  the carriage return',
+      w: 60, start: { tx: 4, row: 15 }, goal: { tx: 54, row: 9 },
+      front: { speed: 145, moveDur: 1.5, pauseDur: 0.7 },
+      note: 'Three blind jumps upward while the front closes. Teaches the pause window.',
+      plats: [
+        { row: 15, x0: 2,  x1: 16 },
+        { row: 13, x0: 19, x1: 32 },
+        { row: 11, x0: 35, x1: 46 },
+        { row: 9,  x0: 49, x1: 58 }
+      ]
+    },
+
+    {
+      name: 'v.  the margin',
+      w: 64, start: { tx: 3, row: 15 }, goal: { tx: 58, row: 11 },
+      front: { speed: 160, moveDur: 1.4, pauseDur: 0.6 },
+      note: 'Tunnel, then sprint, then climb. Everything at once, fast.',
+      plats: [
+        { row: 15, x0: 2,  x1: 30 },
+        { row: 6,  row2: 13, x0: 12, x1: 22 },
+        { row: 13, x0: 33, x1: 44 },
+        { row: 11, x0: 47, x1: 62 }
+      ]
+    }
+
+    /* ---- rooms 6-12 are stubs in ROOMS.md. Add them here as they are built.
+       Template:
+
+    {
+      name: 'vii.  <name>',
+      w: 56, start: { tx: 4, row: 15 }, goal: { tx: 50, row: 15 },
+      front: { speed: 120, moveDur: 1.8, pauseDur: 0.9 },
+      note: '<the one idea>',
+      plats: [ ]
+    }
+    ------------------------------------------------------------------------ */
+
+  ];
+})(window.LC = window.LC || {});
+
+/* ---- src/engine/util.js ------------------------------------------ */
+/* ============================================================================
+   UTIL — small pure helpers.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  LC.util = {
+    clamp: function (v, a, b) { return v < a ? a : (v > b ? b : v); },
+
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+
+    /* exponential smoothing that behaves the same at any framerate */
+    damp: function (a, b, rate, dt) { return a + (b - a) * Math.min(1, rate * dt); },
+
+    overlap: function (a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x &&
+             a.y < b.y + b.h && a.y + a.h > b.y;
+    },
+
+    rand: function (a, b) { return a + Math.random() * (b - a); }
+  };
+})(window.LC = window.LC || {});
+
+/* ---- src/engine/input.js ----------------------------------------- */
+/* ============================================================================
+   INPUT — the whole controller is: left, right, and Shift.
+
+   Shift is wired through press/release callbacks so the player module owns
+   what shifting *means*. Input only knows that a key changed.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var keys = {};
+  var shiftHeld = false;
+
+  var Input = {
+    keys: keys,
+
+    onShiftPress: null,
+    onShiftRelease: null,
+    onCommand: null,       // (name) for debug/shortcut keys
+
+    isDown: function (code) { return !!keys[code]; },
+    anyDown: function (a, b) { return !!(keys[a] || keys[b]); },
+    shiftIsHeld: function () { return shiftHeld; },
+    clearShift: function () { shiftHeld = false; },
+
+    init: function () {
+      window.addEventListener('keydown', function (e) {
+        var k = e.code;
+        if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'Space' ||
+            k === 'ArrowLeft' || k === 'ArrowRight' ||
+            k === 'ArrowUp' || k === 'ArrowDown') {
+          e.preventDefault();
+        }
+        if (e.repeat) return;
+
+        LC.Audio.unlock();
+        keys[k] = true;
+
+        if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'Space') {
+          if (!shiftHeld) {
+            shiftHeld = true;
+            if (Input.onShiftPress) Input.onShiftPress();
+          }
+          return;
+        }
+
+        if (Input.onCommand) Input.onCommand(k);
+      });
+
+      window.addEventListener('keyup', function (e) {
+        var k = e.code;
+        keys[k] = false;
+        if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'Space') {
+          shiftHeld = false;
+          if (Input.onShiftRelease) Input.onShiftRelease();
+        }
+      });
+
+      window.addEventListener('blur', function () {
+        keys = Input.keys = {};
+        shiftHeld = false;
+      });
+    }
+  };
+
+  LC.Input = Input;
+})(window.LC = window.LC || {});
+
+/* ---- src/engine/audio.js ----------------------------------------- */
+/* ============================================================================
+   AUDIO
+
+   Everything is synthesised right now, which is fine but not good enough.
+   The seam that matters: every sound is a NAME, so replacing these with real
+   typewriter samples later is a change to `patch` below, not to gameplay code.
+
+   TODO (see PLAN.md, decision D17): load assets/audio/*.ogg and play samples
+   for shiftUp / shiftDown / break / death / win / bell.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var actx = null;
+  var muted = false;
+
+  function unlock() {
+    if (actx) {
+      if (actx.state === 'suspended' && actx.resume) actx.resume();
+      return;
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { actx = new AC(); } catch (e) { actx = null; }
+  }
+
+  function tone(freq, dur, type, vol, freq2) {
+    if (!actx || muted) return;
+    try {
+      var t0 = actx.currentTime;
+      var o = actx.createOscillator();
+      var g = actx.createGain();
+      o.type = type || 'square';
+      o.frequency.setValueAtTime(freq, t0);
+      if (freq2) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq2), t0 + dur);
+      g.gain.setValueAtTime(vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g);
+      g.connect(actx.destination);
+      o.start(t0);
+      o.stop(t0 + dur + 0.02);
+    } catch (e) { /* audio is never load-bearing */ }
+  }
+
+  /* --- the sound table ---------------------------------------------------
+     Replace a function body here with a sample player and nothing else in
+     the codebase changes. Keep the names. */
+  var patch = {
+    shiftUp:   function () { tone(150, 0.10, 'square', 0.07, 90); },
+    shiftDown: function () { tone(320, 0.05, 'square', 0.03, 260); },
+    airSpring: function () { tone(220, 0.08, 'triangle', 0.06, 140); },
+    faint:     function () { tone(180, 0.05, 'square', 0.04, 150); },
+    shiftBlocked: function () { tone(120, 0.04, 'square', 0.03, 110); },
+    break_line:function () { tone(90, 0.22, 'sawtooth', 0.09, 45); },
+    death:     function () { tone(240, 0.45, 'sawtooth', 0.10, 55); },
+    win:       function () {
+      tone(880, 0.35, 'sine', 0.08, 1320);
+      tone(1320, 0.5, 'sine', 0.05, 1760);
+    },
+    bell:      function () { tone(1568, 0.6, 'sine', 0.05, 1400); }
+  };
+
+  LC.Audio = {
+    unlock: unlock,
+    tone: tone,
+    patch: patch,
+    play: function (name) {
+      var fn = patch[name];
+      if (fn) { try { fn(); } catch (e) {} }
+    },
+    isMuted: function () { return muted; },
+    setMuted: function (m) { muted = !!m; }
+  };
+})(window.LC = window.LC || {});
+
+/* ---- src/engine/fx.js -------------------------------------------- */
+/* ============================================================================
+   FX — screen shake. One place, so every impact in the game agrees on it.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  LC.Fx = {
+    shake: function (magnitude) {
+      var S = LC.S;
+      S.shakeMag = Math.max(S.shakeMag, magnitude);
+      S.shakeT = LC.T.SHAKE_TIME;
+    },
+
+    update: function (dt) {
+      var S = LC.S;
+      if (S.shakeT > 0) {
+        S.shakeT -= dt;
+        if (S.shakeT <= 0) S.shakeMag = 0;
+      }
+    },
+
+    /* current pixel offset, random per frame */
+    offset: function () {
+      var S = LC.S;
+      if (S.shakeT <= 0) return { x: 0, y: 0 };
+      var m = S.shakeMag * (S.shakeT / LC.T.SHAKE_TIME);
+      return { x: (Math.random() - 0.5) * m * 2, y: (Math.random() - 0.5) * m * 2 };
+    }
+  };
+})(window.LC = window.LC || {});
+
+/* ---- src/engine/particles.js ------------------------------------- */
+/* ============================================================================
+   PARTICLES — ink flecks. Deliberately cheap: plain objects, fixed pool rules,
+   no allocation in the hot loop beyond the burst itself.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Particles = {
+    burst: function (x, y, n, col, spd) {
+      var S = LC.S;
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * Math.PI * 2;
+        var s = spd * (0.4 + Math.random());
+        S.particles.push({
+          x: x, y: y,
+          vx: Math.cos(a) * s,
+          vy: Math.sin(a) * s - 60,
+          life: 0.5 + Math.random() * 0.4,
+          max: 0.9,
+          col: col,
+          r: 1.5 + Math.random() * 2.5
+        });
+      }
+    },
+
+    clear: function () { LC.S.particles.length = 0; },
+
+    update: function (dt) {
+      var list = LC.S.particles;
+      for (var i = list.length - 1; i >= 0; i--) {
+        var q = list[i];
+        q.vy += 900 * dt;
+        q.x += q.vx * dt;
+        q.y += q.vy * dt;
+        q.life -= dt;
+        if (q.life <= 0) list.splice(i, 1);
+      }
+    },
+
+    draw: function (ctx) {
+      var list = LC.S.particles;
+      for (var i = 0; i < list.length; i++) {
+        var q = list[i];
+        ctx.globalAlpha = Math.max(0, q.life / q.max);
+        ctx.fillStyle = q.col;
+        ctx.fillRect(q.x - q.r / 2, q.y - q.r / 2, q.r, q.r);
+      }
+      ctx.globalAlpha = 1;
+    }
+  };
+
+  LC.Particles = Particles;
+})(window.LC = window.LC || {});
+
+/* ---- src/engine/camera.js ---------------------------------------- */
+/* ============================================================================
+   CAMERA — follows the player, clamped to the room.
+   The player sits at CAM_LEAD_X across and CAM_LEAD_Y down, which is why
+   you can see the space you are about to jump into rather than where you were.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Camera = {
+    target: function (p, roomW, T) {
+      var tx = p.x + T.P_W / 2 - T.VIEW_W * T.CAM_LEAD_X;
+      var ty = p.y + (p.tall ? T.H_TALL : T.H_SMALL) - T.VIEW_H * T.CAM_LEAD_Y;
+      return {
+        x: LC.util.clamp(tx, 0, Math.max(0, roomW * T.TILE - T.VIEW_W)),
+        y: LC.util.clamp(ty, 0, Math.max(0, T.WORLD_H - T.VIEW_H))
+      };
+    },
+
+    /* instant placement, used when a room loads */
+    snap: function (p, roomW, T) {
+      var t = Camera.target(p, roomW, T);
+      LC.S.cam.x = t.x;
+      LC.S.cam.y = t.y;
+    },
+
+    update: function (dt) {
+      var S = LC.S, T = LC.T;
+      if (!S.p) return;
+      var t = Camera.target(S.p, S.roomW, T);
+      S.cam.x = LC.util.damp(S.cam.x, t.x, T.CAM_FOLLOW, dt);
+      S.cam.y = LC.util.damp(S.cam.y, t.y, T.CAM_FOLLOW, dt);
+    }
+  };
+
+  LC.Camera = Camera;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/collision.js --------------------------------------- */
+/* ============================================================================
+   COLLISION — tile AABB. Axis-separated resolution, which is boring and
+   correct and has shipped a thousand platformers.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Collision = {
+
+    tileAt: function (tx, ty) {
+      var S = LC.S, T = LC.T;
+      if (ty < 0 || ty >= T.ROWS || tx < 0 || tx >= S.roomW) return 0;
+      return S.grid[ty][tx];
+    },
+
+    solidAt: function (tx, ty) {
+      return Collision.tileAt(tx, ty) !== 0;
+    },
+
+    /* would a body of w x h at (x,y) be clear of geometry? */
+    fits: function (x, y, w, h) {
+      var T = LC.T;
+      var x0 = Math.floor(x / T.TILE), x1 = Math.floor((x + w - 1) / T.TILE);
+      var y0 = Math.floor(y / T.TILE), y1 = Math.floor((y + h - 1) / T.TILE);
+      for (var ty = y0; ty <= y1; ty++)
+        for (var tx = x0; tx <= x1; tx++)
+          if (Collision.solidAt(tx, ty)) return false;
+      return true;
+    },
+
+    moveX: function (dx) {
+      var S = LC.S, T = LC.T, p = S.p;
+      p.x += dx;
+      var y0 = Math.floor(p.y / T.TILE);
+      var y1 = Math.floor((p.y + LC.Player.height() - 1) / T.TILE);
+
+      if (dx > 0) {
+        var x1 = Math.floor((p.x + T.P_W - 1) / T.TILE);
+        for (var ty = y0; ty <= y1; ty++)
+          if (Collision.solidAt(x1, ty)) { p.x = x1 * T.TILE - T.P_W; p.vx = 0; break; }
+      } else if (dx < 0) {
+        var x0 = Math.floor(p.x / T.TILE);
+        for (var ty2 = y0; ty2 <= y1; ty2++)
+          if (Collision.solidAt(x0, ty2)) { p.x = (x0 + 1) * T.TILE; p.vx = 0; break; }
+      }
+
+      if (p.x < 0) { p.x = 0; p.vx = 0; }
+      if (p.x > S.roomW * T.TILE - T.P_W) { p.x = S.roomW * T.TILE - T.P_W; p.vx = 0; }
+    },
+
+    moveY: function (dy) {
+      var S = LC.S, T = LC.T, p = S.p;
+      p.y += dy;
+      var x0 = Math.floor(p.x / T.TILE);
+      var x1 = Math.floor((p.x + T.P_W - 1) / T.TILE);
+      var prevGround = p.onGround;
+      p.onGround = false;
+
+      if (dy > 0) {
+        var y1 = Math.floor((p.y + LC.Player.height() - 1) / T.TILE);
+        for (var tx = x0; tx <= x1; tx++) {
+          if (Collision.solidAt(tx, y1)) {
+            var impact = p.vy;
+            p.y = y1 * T.TILE - LC.Player.height();
+            p.vy = 0;
+            p.onGround = true;
+            if (!prevGround) p.airSprings = T.AIR_SPRINGS;
+            if (impact > T.IMPACT_DUST) {
+              LC.Particles.burst(p.x + T.P_W / 2, p.y + LC.Player.height(), 5,
+                                 'rgba(27,24,21,0.45)', 120);
+            }
+            Collision.land(y1, impact, x0, x1);
+            break;
+          }
+        }
+      } else if (dy < 0) {
+        var y0 = Math.floor(p.y / T.TILE);
+        for (var tx2 = x0; tx2 <= x1; tx2++)
+          if (Collision.solidAt(tx2, y0)) { p.y = (y0 + 1) * T.TILE; p.vy = 0; break; }
+      }
+    },
+
+    /* a capital body landing on a cracked line shatters it */
+    land: function (row, impact, x0, x1) {
+      var S = LC.S, T = LC.T, p = S.p;
+      if (!p.tall || impact < T.IMPACT_BREAK) return;
+
+      var broke = false;
+      for (var tx = x0; tx <= x1; tx++) {
+        if (Collision.tileAt(tx, row) === 2) {
+          S.grid[row][tx] = 0;
+          LC.Particles.burst(tx * T.TILE + 16, row * T.TILE, 14, LC.T.C.cracked, 220);
+          broke = true;
+        }
+      }
+      if (broke) {
+        LC.Fx.shake(11);
+        LC.Audio.play('break_line');
+        p.vy = 120;               // keep falling through the new hole
+        p.onGround = false;
+      }
+    }
+  };
+
+  LC.Collision = Collision;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/player.js ------------------------------------------ */
+/* ============================================================================
+   PLAYER — the whole game is in this file.
+
+   Three rules:
+     1. Shift is your jump.  Pressing it springs you upward AND makes you
+        capital. There is no separate jump button.
+     2. Capital is dangerous.  The meter drains while you hold it. Empty it
+        and you LOCK, permanently capital, and die.
+     3. Capital is heavy and slow.  You fit through fewer gaps and you cannot
+        outrun the caps front while wearing it.
+
+   GROWTH ANCHORS AT THE FEET. Growing raises the head; shrinking lowers it.
+   That one detail is why mid-air shrinking never teleports you into geometry.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Player = {
+
+    create: function (spawnTx, spawnRow) {
+      var T = LC.T;
+      return {
+        x: spawnTx * T.TILE + 6,
+        y: spawnRow * T.TILE - T.H_SMALL,
+        vx: 0, vy: 0,
+        tall: false,
+        onGround: true,
+        airSprings: T.AIR_SPRINGS,
+        meter: T.METER_START,
+        locked: false,
+        squash: 0
+      };
+    },
+
+    height: function () {
+      var S = LC.S, T = LC.T;
+      return (S.p && S.p.tall) ? T.H_TALL : T.H_SMALL;
+    },
+
+    /* ---- SHIFT pressed -------------------------------------------------
+       Returning false means "the spring was refused", which is useful for
+       feedback (a low ceiling should feel like a wall, not a missed input). */
+    press: function () {
+      var S = LC.S, T = LC.T, p = S.p;
+      if (!p || S.mode !== 'play' || p.locked) return false;
+      if (p.tall) return false;                 // must release before re-springing
+
+      var feet = p.y + T.H_SMALL;
+      if (!LC.Collision.fits(p.x, feet - T.H_TALL, T.P_W, T.H_TALL)) {
+        LC.Audio.play('shiftBlocked');          // no headroom, no spring
+        return false;
+      }
+
+      p.tall = true;
+      p.y = feet - T.H_TALL;
+
+      if (p.onGround) {
+        p.vy = T.SPRING;
+        p.onGround = false;
+        p.airSprings = T.AIR_SPRINGS;
+        LC.Audio.play('shiftUp');
+      } else if (p.airSprings > 0) {
+        p.vy = T.AIR_SPRING;
+        p.airSprings--;
+        LC.Audio.play('airSpring');
+      } else {
+        LC.Audio.play('faint');
+      }
+
+      p.squash = 1;
+      LC.Fx.shake(5);
+      LC.Particles.burst(p.x + T.P_W / 2, p.y + T.H_TALL, 8, T.C.player, 140);
+      return true;
+    },
+
+    release: function () {
+      var S = LC.S, T = LC.T, p = S.p;
+      if (!p || !p.tall) return;
+      var feet = p.y + T.H_TALL;
+      p.tall = false;
+      p.y = feet - T.H_SMALL;
+      p.squash = 1;
+      LC.Audio.play('shiftDown');
+    },
+
+    /* ---- per-frame ----------------------------------------------------- */
+    update: function (dt) {
+      var S = LC.S, T = LC.T, p = S.p;
+      var u = LC.util;
+
+      /* horizontal */
+      var dir = 0;
+      if (LC.Input.anyDown('ArrowLeft', 'KeyA')) dir -= 1;
+      if (LC.Input.anyDown('ArrowRight', 'KeyD')) dir += 1;
+
+      var speed = p.tall ? T.RUN_TALL : T.RUN_SMALL;
+      var target = dir * speed;
+      var accel = p.onGround ? T.ACCEL_GROUND : T.ACCEL_AIR;
+      p.vx += u.clamp(target - p.vx, -accel * dt, accel * dt);
+      if (Math.abs(p.vx) < 3) p.vx = 0;
+
+      /* vertical */
+      p.vy += T.GRAV * dt;
+      if (p.vy > T.MAX_FALL) p.vy = T.MAX_FALL;
+
+      LC.Collision.moveX(p.vx * dt);
+      LC.Collision.moveY(p.vy * dt);
+
+      /* fallen off the page */
+      if (p.y > T.WORLD_H + 260) LC.Flow.die(LC.Text.deathFell);
+
+      /* the meter */
+      if (p.tall) {
+        p.meter -= T.METER_DRAIN * dt;
+        if (p.meter <= 0) {
+          p.meter = 0;
+          p.locked = true;
+          LC.Flow.die(LC.Text.deathLocked);
+        }
+      } else {
+        p.meter = Math.min(T.METER_MAX, p.meter + T.METER_REFILL * dt);
+      }
+
+      /* squash decay */
+      p.squash = Math.max(0, p.squash - dt * 5);
+    }
+  };
+
+  LC.Player = Player;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/capsfront.js --------------------------------------- */
+/* ============================================================================
+   CAPS FRONT — the retyping.
+
+   It starts BEHIND the player and sweeps toward the margin in pulses:
+   moveDur seconds of sweeping, then pauseDur seconds resting at a carriage
+   return. The pause is the player's thinking window and it is announced by
+   the bell. Only the moving edge kills; text it has already passed is safe,
+   solid, and taller.
+
+   TUNE THIS PER ROOM (see data/levels.js). It is the difficulty dial.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Front = {
+
+    create: function (player, def) {
+      if (!def) return null;
+      return {
+        x: Math.max(0, player.x - LC.T.FRONT_LEAD),
+        speed: def.speed,
+        moveDur: def.moveDur,
+        pauseDur: def.pauseDur,
+        moveT: def.moveDur,
+        pauseT: LC.T.FRONT_GRACE,
+        moving: true,
+        bellRung: false
+      };
+    },
+
+    update: function (dt) {
+      var S = LC.S, f = S.f, T = LC.T;
+      if (!f) return;
+
+      if (f.pauseT > 0) {
+        f.pauseT -= dt;
+        f.moving = false;
+        f.bellRung = false;
+      } else {
+        if (!f.moving) LC.Audio.play('bell');   // the bell marks the restart
+        f.moving = true;
+        f.x += f.speed * dt;
+        f.moveT -= dt;
+        if (f.moveT <= 0) {
+          f.moveT = f.moveDur;
+          f.pauseT = f.pauseDur;
+        }
+      }
+
+      /* caught */
+      if (S.p.x < f.x - T.FRONT_DEATH_PAD) LC.Flow.die(LC.Text.deathCaught);
+
+      /* the typist finished the page without you */
+      var g = LC.Rooms.goalRect();
+      if (f.x >= g.x) LC.Flow.die(LC.Text.deathPageComplete);
+    },
+
+    /* has this tile been capitalised? drives the red/dark rendering */
+    isCaps: function (tx) {
+      var f = LC.S.f;
+      if (!f) return false;
+      return (tx * LC.T.TILE + LC.T.TILE * 0.5) < f.x;
+    }
+  };
+
+  LC.Front = Front;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/rooms.js ------------------------------------------- */
+/* ============================================================================
+   ROOMS — builds a level's tile grid from its data and resets the world.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Rooms = {
+
+    count: function () { return LC.Levels.length; },
+
+    load: function (index) {
+      var S = LC.S, T = LC.T;
+
+      index = Math.max(0, Math.min(index, LC.Levels.length - 1));
+      S.roomIndex = index;
+      S.room = LC.Levels[index];
+      S.roomW = S.room.w;
+
+      /* ---- build the grid ---------------------------------------------- */
+      S.grid = [];
+      for (var y = 0; y < T.ROWS; y++) S.grid.push(new Uint8Array(S.roomW));
+
+      (S.room.plats || []).forEach(function (pl) {
+        var rowEnd = (pl.row2 === undefined) ? pl.row : pl.row2;
+        var code = (pl.kind === 'cracked') ? 2 : 1;
+        for (var ry = pl.row; ry <= rowEnd; ry++)
+          for (var rx = pl.x0; rx <= pl.x1; rx++)
+            if (rx >= 0 && rx < S.roomW && ry >= 0 && ry < T.ROWS) S.grid[ry][rx] = code;
+      });
+
+      /* ---- player ------------------------------------------------------ */
+      S.p = LC.Player.create(S.room.start.tx, S.room.start.row);
+
+      /* ---- caps front --------------------------------------------------- */
+      S.f = LC.Front.create(S.p, S.room.front);
+
+      /* ---- reset the world ---------------------------------------------- */
+      S.mode = 'play';
+      S.stateT = 0;
+      S.msg = '';
+      S.bannerT = T.BANNER_TIME;
+      S.shakeT = 0;
+      S.shakeMag = 0;
+      LC.Particles.clear();
+
+      /* shift must be re-pressed in the new room, or a held key would
+         auto-spring you the instant the room loads */
+      LC.Input.clearShift();
+
+      LC.Camera.snap(S.p, S.roomW, T);
+    },
+
+    /* the margin: the rectangle you must touch to finish the room */
+    goalRect: function () {
+      var S = LC.S, T = LC.T;
+      var gx = S.room.goal.tx * T.TILE;
+      var gy = S.room.goal.row * T.TILE;
+      return { x: gx - 6, y: gy - 86, w: 28, h: 96 };
+    }
+  };
+
+  LC.Rooms = Rooms;
+})(window.LC = window.LC || {});
+
+/* ---- src/engine/render.js ---------------------------------------- */
+/* ============================================================================
+   RENDER — everything is drawn with canvas primitives and real type.
+   No sprite sheets, no atlas. The whole art direction is "a page of type".
+
+   Draw order: backdrop -> lines -> margin -> caps front -> particles -> player
+              -> vignette -> hud -> overlays
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var ctx = null;
+
+  var Render = {
+
+    init: function (context) { ctx = context; },
+
+    frame: function () {
+      var S = LC.S, T = LC.T;
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, T.W, T.H);
+      ctx.fillStyle = T.C.paper;
+      ctx.fillRect(0, 0, T.W, T.H);
+
+      var sh = LC.Fx.offset();
+
+      ctx.save();
+      ctx.translate(sh.x, sh.y);
+      ctx.scale(T.ZOOM, T.ZOOM);
+      ctx.translate(-S.cam.x, -S.cam.y);
+
+      Render.backdrop();
+      Render.world();
+      Render.goal();
+      Render.front();
+      LC.Particles.draw(ctx);
+      if (S.mode === 'play' || S.mode === 'dead' || S.mode === 'win') Render.player();
+
+      ctx.restore();
+
+      Render.vignette();
+      Render.hud();
+      Render.overlays();
+    },
+
+    /* ---- background ---------------------------------------------------- */
+    backdrop: function () {
+      var S = LC.S, T = LC.T;
+      var x0 = S.cam.x - 40, x1 = S.cam.x + T.VIEW_W + 40;
+
+      /* ruled page lines */
+      ctx.strokeStyle = 'rgba(27,24,21,0.06)';
+      ctx.lineWidth = 1;
+      for (var y = 0; y <= T.ROWS; y++) {
+        ctx.beginPath();
+        ctx.moveTo(x0, y * T.TILE + 0.5);
+        ctx.lineTo(x1, y * T.TILE + 0.5);
+        ctx.stroke();
+      }
+
+      /* faded watermark */
+      ctx.save();
+      ctx.globalAlpha = 0.05;
+      ctx.fillStyle = T.C.ink;
+      ctx.font = 'italic 120px Georgia, serif';
+      ctx.fillText(LC.Text.watermark1, 60, 170);
+      ctx.fillText(LC.Text.watermark2, 120, 330);
+      ctx.restore();
+
+      /* the margin rule */
+      ctx.strokeStyle = 'rgba(31,122,77,0.09)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(S.roomW * T.TILE - 46, 0);
+      ctx.lineTo(S.roomW * T.TILE - 46, T.WORLD_H);
+      ctx.stroke();
+    },
+
+    /* ---- platforms ----------------------------------------------------- */
+    seg: function (row, tx0, tx1, cracked, caps) {
+      var T = LC.T, C = T.C;
+      var x = tx0 * T.TILE, w = (tx1 - tx0 + 1) * T.TILE;
+      var raise = caps ? 8 : 0;
+      var y = row * T.TILE - raise;
+
+      if (cracked) {
+        ctx.fillStyle = caps ? '#5a2a20' : C.cracked;
+        ctx.fillRect(x, y, w, T.TILE);
+        ctx.strokeStyle = caps ? 'rgba(255,180,160,0.5)' : 'rgba(242,236,224,0.35)';
+        ctx.lineWidth = 1.5;
+        for (var i = x + 10; i < x + w; i += 24) {
+          ctx.beginPath();
+          ctx.moveTo(i, y + 3);
+          ctx.lineTo(i + 7, y + T.TILE - 4);
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = caps ? C.capsBar : C.ink;
+        ctx.fillRect(x, y, w, T.TILE);
+        ctx.fillStyle = caps ? 'rgba(255,190,170,0.45)' : 'rgba(242,236,224,0.26)';
+        ctx.fillRect(x, y, w, 3);
+      }
+
+      /* the line of type living inside the platform */
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, T.TILE);
+      ctx.clip();
+      ctx.font = '18px Georgia, "Times New Roman", serif';
+      ctx.fillStyle = caps ? 'rgba(255,205,190,0.30)' : 'rgba(242,236,224,0.20)';
+      var txt = caps ? LC.Text.pangram.toUpperCase() : LC.Text.pangram;
+      var step = txt.length * 9.2;
+      var off = (row * 97) % step;
+      for (var n = -1; n < Math.ceil(w / step) + 2; n++)
+        ctx.fillText(txt, x - off + n * step, y + 24);
+      ctx.restore();
+    },
+
+    world: function () {
+      var S = LC.S;
+      for (var r = 0; r < LC.T.ROWS; r++) {
+        var c = 0;
+        while (c < S.roomW) {
+          var t = S.grid[r][c];
+          if (!t) { c++; continue; }
+          var caps = LC.Front.isCaps(c);
+          var c2 = c;
+          while (c2 + 1 < S.roomW && S.grid[r][c2 + 1] === t &&
+                 LC.Front.isCaps(c2 + 1) === caps) c2++;
+          Render.seg(r, c, c2, t === 2, caps);
+          c = c2 + 1;
+        }
+      }
+    },
+
+    /* ---- the margin ---------------------------------------------------- */
+    goal: function () {
+      var T = LC.T;
+      var g = LC.Rooms.goalRect();
+      var pulse = 0.5 + 0.5 * Math.sin(performance.now() / 380);
+
+      ctx.save();
+      ctx.strokeStyle = T.C.goal;
+      ctx.globalAlpha = 0.5 + pulse * 0.35;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath();
+      ctx.moveTo(g.x + g.w / 2, 0);
+      ctx.lineTo(g.x + g.w / 2, T.WORLD_H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = T.C.goal;
+      ctx.font = 'bold 13px Georgia, serif';
+      ctx.save();
+      ctx.translate(g.x + g.w / 2 + 4, 44);
+      ctx.rotate(Math.PI / 2);
+      ctx.fillText(LC.Text.margin, 0, 0);
+      ctx.restore();
+      ctx.restore();
+    },
+
+    /* ---- the caps front ------------------------------------------------ */
+    front: function () {
+      var S = LC.S, T = LC.T, f = S.f;
+      if (!f) return;
+      var fx = f.x;
+
+      /* the wash over everything already retyped */
+      ctx.save();
+      ctx.fillStyle = 'rgba(192,36,24,0.085)';
+      ctx.fillRect(S.cam.x - 60, 0, Math.max(0, fx - (S.cam.x - 60)), T.WORLD_H);
+      ctx.restore();
+
+      var g = ctx.createLinearGradient(fx - 34, 0, fx + 14, 0);
+      g.addColorStop(0, 'rgba(192,36,24,0)');
+      g.addColorStop(0.55, 'rgba(192,36,24,0.30)');
+      g.addColorStop(1, 'rgba(210,44,28,0.95)');
+      ctx.fillStyle = g;
+      ctx.fillRect(fx - 34, 0, 48, T.WORLD_H);
+
+      ctx.fillStyle = f.moving ? T.C.frontEdge : T.C.frontEdgePaused;
+      ctx.fillRect(fx, 0, 6, T.WORLD_H);
+
+      /* jagged teeth */
+      ctx.fillStyle = f.moving ? 'rgba(232,59,35,0.85)' : 'rgba(168,48,28,0.7)';
+      for (var y = 0; y < T.WORLD_H; y += 28) {
+        ctx.beginPath();
+        ctx.moveTo(fx - 14, y);
+        ctx.lineTo(fx, y + 14);
+        ctx.lineTo(fx - 14, y + 28);
+        ctx.closePath();
+        ctx.fill();
+      }
+    },
+
+    /* ---- the player ---------------------------------------------------- */
+    player: function () {
+      var S = LC.S, T = LC.T, p = S.p;
+      var h = LC.Player.height();
+      var cx = p.x + T.P_W / 2;
+      var feet = p.y + h;
+
+      var sq = p.squash;
+      var sy = 1 + 0.30 * sq;
+      var sx = 1 - 0.18 * sq;
+
+      ctx.save();
+      ctx.translate(cx, feet);
+      ctx.scale(sx, sy);
+      ctx.translate(-cx, -feet);
+
+      ctx.shadowColor = 'rgba(28,95,216,0.5)';
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = p.locked ? T.C.playerLocked : T.C.player;
+
+      if (p.tall) {
+        /* a capital I: a bar with serifs */
+        ctx.fillRect(cx - 6, p.y + 8, 12, h - 14);
+        ctx.fillRect(cx - 10, p.y + 2, 20, 6);
+        ctx.fillRect(cx - 11, feet - 9, 22, 9);
+      } else {
+        /* a lowercase i: a stem and a dot */
+        ctx.fillRect(cx - 4, p.y + 10, 8, h - 10);
+        ctx.beginPath();
+        ctx.arc(cx, p.y + 5, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      /* an eye, so it reads as a creature and not a rectangle */
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      if (p.tall) ctx.fillRect(cx - 2, p.y + 20, 4, 4);
+      else ctx.fillRect(cx - 1.5, p.y + 18, 3, 3);
+    },
+
+    vignette: function () {
+      var T = LC.T;
+      var vg = ctx.createRadialGradient(T.W / 2, T.H / 2, T.H * 0.35,
+                                        T.W / 2, T.H / 2, T.H * 0.95);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(40,30,20,0.16)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, T.W, T.H);
+    },
+
+    /* ---- hud ----------------------------------------------------------- */
+    hud: function () {
+      var S = LC.S, T = LC.T, p = S.p;
+      var mx = 26, my = 24, mw = 210, mh = 15;
+
+      ctx.save();
+
+      ctx.fillStyle = 'rgba(27,24,21,0.12)';
+      ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
+
+      var frac = p ? p.meter / T.METER_MAX : 1;
+      ctx.fillStyle = frac > 0.55 ? '#1c5fd8' : (frac > 0.25 ? '#c98a1a' : '#c02418');
+      ctx.fillRect(mx, my, mw * frac, mh);
+
+      ctx.fillStyle = T.C.ink;
+      ctx.font = 'bold 12px Georgia, serif';
+      ctx.fillText(LC.Text.hudMeter, mx, my - 8);
+
+      ctx.font = 'bold 30px Georgia, serif';
+      ctx.fillStyle = (p && p.tall) ? T.C.ink : 'rgba(27,24,21,0.32)';
+      ctx.fillText((p && p.tall) ? 'I' : 'i', mx + mw + 22, my + 16);
+
+      ctx.textAlign = 'right';
+      ctx.font = '12px Georgia, serif';
+      ctx.fillStyle = 'rgba(27,24,21,0.55)';
+      ctx.fillText((S.roomIndex + 1) + ' / ' + LC.Rooms.count(), T.W - 26, my + 13);
+      if (S.f) ctx.fillText(LC.Text.hudSpeed + Math.round(S.f.speed), T.W - 26, my + 31);
+      ctx.textAlign = 'left';
+
+      ctx.restore();
+    },
+
+    /* ---- overlays ------------------------------------------------------ */
+    overlays: function () {
+      var S = LC.S, T = LC.T;
+
+      ctx.save();
+      ctx.textAlign = 'center';
+
+      if (S.bannerT > 0 && S.mode === 'play') {
+        ctx.globalAlpha = Math.min(1, S.bannerT / 0.6);
+        ctx.fillStyle = 'rgba(27,24,21,0.78)';
+        ctx.font = 'italic 26px Georgia, serif';
+        ctx.fillText(S.room.name, T.W / 2, 74);
+
+        if (S.roomIndex === 0) {
+          ctx.font = '14px Georgia, serif';
+          ctx.fillStyle = 'rgba(27,24,21,0.55)';
+          ctx.fillText(LC.Text.tutorial1, T.W / 2, 102);
+          ctx.fillText(LC.Text.tutorial2, T.W / 2, 122);
+          ctx.font = 'italic 12px Georgia, serif';
+          ctx.fillStyle = 'rgba(27,24,21,0.38)';
+          ctx.fillText(LC.Text.tutorial3, T.W / 2, 142);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      if (S.mode === 'dead') {
+        ctx.globalAlpha = Math.min(1, S.stateT / 0.25);
+        ctx.fillStyle = 'rgba(192,36,24,0.10)';
+        ctx.fillRect(0, 0, T.W, T.H);
+        ctx.fillStyle = '#8f2318';
+        ctx.font = 'bold 44px Georgia, serif';
+        ctx.fillText(S.msg, T.W / 2, T.H / 2 - 4);
+        ctx.font = 'italic 17px Georgia, serif';
+        ctx.fillStyle = 'rgba(27,24,21,0.65)';
+        ctx.fillText(LC.Text.deathRetry, T.W / 2, T.H / 2 + 34);
+        ctx.globalAlpha = 1;
+      }
+
+      if (S.mode === 'win') {
+        ctx.globalAlpha = Math.min(1, S.stateT / 0.3);
+        ctx.fillStyle = 'rgba(31,122,77,0.10)';
+        ctx.fillRect(0, 0, T.W, T.H);
+        ctx.fillStyle = '#1f7a4d';
+        ctx.font = 'bold 40px Georgia, serif';
+        ctx.fillText(LC.Text.winLine, T.W / 2, T.H / 2);
+        ctx.globalAlpha = 1;
+      }
+
+      if (S.mode === 'done') {
+        ctx.fillStyle = 'rgba(14,13,12,0.9)';
+        ctx.fillRect(0, 0, T.W, T.H);
+        ctx.fillStyle = '#f2ece0';
+        ctx.font = 'italic 20px Georgia, serif';
+        ctx.fillText(LC.Text.endLine, T.W / 2, T.H / 2 - 42);
+        ctx.font = 'bold 52px Georgia, serif';
+        ctx.fillText(LC.Text.title, T.W / 2, T.H / 2 + 22);
+        ctx.font = '15px Georgia, serif';
+        ctx.fillStyle = 'rgba(242,236,224,0.6)';
+        ctx.fillText(LC.Text.endPrompt, T.W / 2, T.H / 2 + 64);
+      }
+
+      ctx.restore();
+    }
+  };
+
+  LC.Render = Render;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/flow.js -------------------------------------------- */
+/* ============================================================================
+   FLOW — the mode machine: play / dead / win / done.
+   Owns the win check, the restart tempo, and the debug commands.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Flow = {
+
+    init: function () {
+      LC.Input.onShiftPress = function () { LC.Player.press(); };
+      LC.Input.onShiftRelease = function () { LC.Player.release(); };
+      LC.Input.onCommand = Flow.command;
+    },
+
+    start: function () {
+      LC.Rooms.load(0);
+    },
+
+    die: function (message) {
+      var S = LC.S;
+      if (S.mode !== 'play') return;
+      S.mode = 'dead';
+      S.stateT = 0;
+      S.msg = message;
+      LC.Fx.shake(13);
+      LC.Audio.play('death');
+      LC.Particles.burst(S.p.x + LC.T.P_W / 2, S.p.y + LC.Player.height() / 2,
+                         22, LC.T.C.front, 260);
+    },
+
+    command: function (k) {
+      var S = LC.S;
+
+      if (k === 'KeyR') { LC.Rooms.load(S.roomIndex); return; }
+      if (k === 'KeyN') { LC.Rooms.load((S.roomIndex + 1) % LC.Rooms.count()); return; }
+
+      /* live difficulty tuning: [ and ] change the caps speed in this room */
+      if (k === 'BracketLeft' && S.f) { S.f.speed = Math.max(20, S.f.speed - 10); return; }
+      if (k === 'BracketRight' && S.f) { S.f.speed += 10; return; }
+
+      if (k === 'KeyM') { LC.Audio.setMuted(!LC.Audio.isMuted()); return; }
+
+      if (k === 'Enter' && S.mode === 'done') { LC.Rooms.load(0); return; }
+    },
+
+    update: function (dt) {
+      var S = LC.S, T = LC.T;
+
+      S.time += dt;
+      S.frames++;
+
+      switch (S.mode) {
+
+        case 'dead':
+          S.stateT += dt;
+          if (S.stateT > T.DEATH_HOLD) LC.Rooms.load(S.roomIndex);
+          LC.Camera.update(dt);
+          LC.Particles.update(dt);
+          LC.Fx.update(dt);
+          return;
+
+        case 'win':
+          S.stateT += dt;
+          LC.Camera.update(dt);
+          LC.Particles.update(dt);
+          LC.Fx.update(dt);
+          if (S.stateT > T.WIN_HOLD) {
+            if (S.roomIndex + 1 < LC.Rooms.count()) LC.Rooms.load(S.roomIndex + 1);
+            else S.mode = 'done';
+          }
+          return;
+
+        case 'done':
+          LC.Particles.update(dt);
+          LC.Fx.update(dt);
+          return;
+      }
+
+      /* ---- playing ----------------------------------------------------- */
+      LC.Player.update(dt);
+      if (S.mode !== 'play') return;          // player may have died just now
+
+      LC.Front.update(dt);
+      if (S.mode !== 'play') return;
+
+      var body = { x: S.p.x, y: S.p.y, w: T.P_W, h: LC.Player.height() };
+      if (LC.util.overlap(body, LC.Rooms.goalRect())) {
+        S.mode = 'win';
+        S.stateT = 0;
+        LC.Audio.play('win');
+        LC.Particles.burst(S.p.x + T.P_W / 2, S.p.y + LC.Player.height() / 2,
+                           26, T.C.goal, 240);
+        LC.Fx.shake(6);
+      }
+
+      if (S.bannerT > 0) S.bannerT -= dt;
+
+      LC.Camera.update(dt);
+      LC.Particles.update(dt);
+      LC.Fx.update(dt);
+    }
+  };
+
+  LC.Flow = Flow;
+})(window.LC = window.LC || {});
+
+/* ---- src/main.js ------------------------------------------------- */
+/* ============================================================================
+   MAIN — boot and the loop. Nothing else lives here.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var lastT = 0;
+
+  function frame(t) {
+    if (!lastT) lastT = t;
+    var dt = (t - lastT) / 1000;
+    lastT = t;
+    if (dt > 1 / 24) dt = 1 / 24;   // clamp so a tab-switch can't teleport you
+    if (dt < 0) dt = 0;
+
+    LC.Flow.update(dt);
+    LC.Render.frame();
+
+    window.requestAnimationFrame(frame);
+  }
+
+  function boot() {
+    var cv = document.getElementById('c');
+    LC.Render.init(cv.getContext('2d'));
+
+    LC.Input.init();
+    LC.Flow.init();
+    LC.Flow.start();
+
+    /* ?room=3 jumps straight to a room. Handy for testing, harmless in the
+       shipped build. */
+    try {
+      var m = /[?&]room=(\d+)/.exec(window.location.search || '');
+      if (m) LC.Rooms.load(parseInt(m[1], 10) - 1);
+    } catch (e) { /* file:// with no query string */ }
+
+    window.requestAnimationFrame(frame);
+  }
+
+  /* ---- debug hook: used by tools/headless.mjs, harmless in production ---- */
+  window.__dbg = function () {
+    var S = LC.S;
+    return {
+      state: S.mode,
+      roomIndex: S.roomIndex,
+      p: S.p,
+      f: S.f,
+      grid: S.grid,
+      roomW: S.roomW,
+      msg: S.msg,
+      TILE: LC.T.TILE,
+      ROWS: LC.T.ROWS
+    };
+  };
+  window.__loadRoom = function (n) { LC.Rooms.load(n); };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})(window.LC = window.LC || {});
+
+</script>
+<!-- /BUILD:SCRIPTS -->
+
+</body>
+</html>

@@ -1,0 +1,9 @@
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+shot*.png
+_preview*.html
+
+# dist/index.html IS committed on purpose: it is the file you upload to itch.io,
+# and it means a fresh clone is immediately playable.
