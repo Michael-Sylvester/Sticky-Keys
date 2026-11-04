@@ -1,9 +1,10 @@
-# SUBMISSION — itch.io checklist and page copy
+# STICKY KEYS — Submission
 
 ## Deadline
 
-**Dec 1, 2026, 13:37 PST (21:37 UTC).**
-**Your target: Nov 27.** Submit early; itch lets you replace the build afterwards.
+**1 December 2026, 13:37 PST (21:37 UTC).**
+
+Working target is **27 November**. Submitting early leaves room to replace the build afterwards, which itch.io supports.
 
 ---
 
@@ -11,47 +12,50 @@
 
 ### Build
 - [ ] `node build.mjs && node tools/headless.mjs` prints `RESULT: PASS`
-- [ ] `dist/index.html` opened from a folder that has **no other files** still runs
+- [ ] `dist/index.html` runs when opened from a folder containing no other files
 - [ ] No console errors in Chrome
-- [ ] **Tested in Firefox**
-- [ ] **Tested in Safari** — this is where canvas audio and canvas games die
-- [ ] Window resize doesn't break the canvas
-- [ ] Alt-tab away and back doesn't teleport the player (dt is clamped)
-- [ ] Keyboard focus works on first click (some browsers eat the first keypress)
+- [ ] Tested in Firefox
+- [ ] Tested in Safari; web games most often fail here
+- [ ] Window resize does not break the canvas
+- [ ] Alt-tabbing away and back does not displace the player
+- [ ] Keyboard focus is captured on first click; some browsers consume the first keypress
 
 ### Content
 - [ ] Title screen states the controls in one line
-- [ ] Every room is completable (bot proves it)
+- [ ] Every room is completable
 - [ ] The ending plays and restarts cleanly
-- [ ] No placeholder text, no visible "TODO"
-- [ ] Soft-caps assist mode works, if built
+- [ ] No placeholder text or visible TODO
+- [ ] Soft-caps assist mode works, if it was built
 
-### Repo
-- [ ] Public GitHub repo, pushed
-- [ ] `README.md` explains the game, controls, and how to run it
+### Repository
+- [ ] Public GitHub repository, pushed
+- [ ] `README.md` covers the game, controls, and running it
 - [ ] `LICENSE` file (MIT)
-- [ ] Every font and audio file credited with source + licence
-- [ ] Repo URL goes in the itch submission field
+- [ ] Every font and audio file credited with source and licence
+- [ ] Repository URL entered in the itch submission form
 
 ### itch page
-- [ ] Cover image 630×500
-- [ ] 3+ screenshots (1920×1080 or 16:9)
+- [ ] Cover image, 630 × 500
+- [ ] Three or more screenshots at 16:9
 - [ ] Short description under 160 characters
 - [ ] Tags: `platformer`, `puzzle-platformer`, `singleplayer`, `keyboard`, `typography`, `game-off-2026`, `gameoff2026`
-- [ ] **"Made for Game Off 2026"** set in the itch jam submission flow
+- [ ] "Made for Game Off 2026" selected in the jam submission flow
 - [ ] Visibility: public
 - [ ] Pricing: `$0 or donate`
-- [ ] Upload: `dist/index.html` zipped, "This file will be played in the browser" checked
-- [ ] Test the uploaded build on itch, in a private browser window
+- [ ] Upload: `dist/index.html` zipped, with "This file will be played in the browser" checked
+- [ ] Uploaded build tested on itch.io in a private browser window
 
 ---
 
 ## Page copy
 
+The description below is written in the game's voice and addresses the player directly. Keep it that way; second person is the convention for store copy.
+
 **Title:** STICKY KEYS
 
-**Short description (≤160 chars):**
-> You are minuscule, the last lowercase letter on a page being retyped in all caps. One button: Shift. Hold it to become capital — and to escape.
+**Short description (160 characters maximum):**
+
+> You are minuscule, the last lowercase letter on a page being retyped in all caps. One button: Shift. Hold it to become capital, and to escape.
 
 **Description:**
 
@@ -59,15 +63,15 @@
 You are minuscule: the last lowercase letter on a page that is being
 retyped in ALL CAPS.
 
-The retyped text is behind you — black, heavy, and safe to stand on.
+The retyped text is behind you: black, heavy, and safe to stand on.
 Ahead of you the words are still soft. The Majuscule is coming.
 
 You have one button. SHIFT.
 
-Hold it and you stretch into a capital I — taller, heavier, slower, and
+Hold it and you stretch into a capital I, taller and heavier and slower,
 able to spring up to the next line.
 Let go and you snap back to lowercase, small enough to escape through
-gaps a capital can't fit through.
+gaps a capital cannot pass.
 
 Stay capital too long and you LOCK. Permanently capital. Dead.
 
@@ -75,26 +79,26 @@ Stay capital too long and you LOCK. Permanently capital. Dead.
 
 A NOTE ON THE NAME
 
-Windows shows its "Sticky Keys" prompt when you press Shift five times
-in a row. This game is played by pressing Shift five hundred times in a
-row. So about ninety seconds in, Windows will ask you about it.
+Windows shows its Sticky Keys prompt when Shift is pressed five times in
+a row. This game is played by pressing Shift five hundred times in a row.
+About ninety seconds in, Windows will ask about it.
 
-That's not a bug. Tell it no.
+That is not a bug. Decline it.
 
-(Settings → Accessibility → Keyboard → Sticky Keys, if it gets
-unbearable. We won't be offended.)
+(Settings, Accessibility, Keyboard, Sticky Keys, if it becomes
+unbearable. No offence taken.)
 
 —
 
 CONTROLS
-  ← →     move
-  SHIFT   hold to become capital, and to jump
-  R       restart the room
-  M       mute
+  arrow keys   move
+  SHIFT        hold to become capital, and to jump
+  R            restart the room
+  M            mute
 
-There is no jump button. Shift is your jump.
+There is no jump button. Shift is the jump.
 
-One button. About eight minutes. A page that doesn't want you.
+One button. About eight minutes. A page that does not want you.
 
 Made for Game Off 2026. Theme: SHIFT.
 ```
@@ -102,43 +106,44 @@ Made for Game Off 2026. Theme: SHIFT.
 **Credits block:**
 
 ```
-game, code, art — <your name>
-built with vanilla JavaScript + Canvas 2D. no engine, no libraries.
+game, code, art   <name>
+built with vanilla JavaScript and Canvas 2D. no engine, no libraries.
 
-audio — <every sample: name, source URL, licence>
-font   — <name>, <licence>
+audio   <sample name, source URL, licence>
+font    <name, licence>
 ```
 
 ---
 
-## Cover art direction
+## Cover art
 
-A cream page. Big warm serif type reading **STICKY KEYS**, set in lowercase if it looks better: `sticky keys`. Your tiny blue minuscule standing at the bottom edge, dwarfed by the type. A red edge bleeding in from one side.
+A cream page, large serif type reading **STICKY KEYS**, the minuscule figure standing at the bottom edge and dwarfed by the letterforms, a red edge bleeding in from one side.
 
-**Optional and very strong:** a hand-drawn version of the Windows Sticky Keys dialogue as the cover —
+A stronger option is a hand-drawn version of the Windows Sticky Keys dialogue as the cover:
+
 > *Do you want to turn on Sticky Keys?*
 > `[ Yes ]  [ No ]`
 
-Draw it by hand, on the paper, in the game's palette. Don't paste an actual OS screenshot — a hand-drawn parody reads as a joke; a pixel-perfect copy reads as a phishing attempt, and itch reviewers may treat it that way.
+Draw it by hand, on the paper, in the game's palette. A hand-drawn parody reads as a joke. A pixel-accurate copy of an operating-system dialog does not, and store reviewers may treat it as impersonation.
 
 ---
 
-## The five categories judges vote on — and your plan for each
+## Voting categories
 
-| Category | What wins it | What you have |
+| Category | What scores well | What the build offers |
 |---|---|---|
-| **Overall** | the thing is finished and doesn't crash | headless test + submit a week early |
-| **Gameplay** | one verb, mastered | the shift state machine — keep polishing feel, nothing else |
-| **Graphics** | instantly readable, distinct | black type on cream, one blue body, one red threat. Lock the palette (D15) |
-| **Audio** | the clunk | **D17 — real typewriter samples. Highest value 4 hours in the project** |
-| **Innovation** | nobody's played it | one-button transform + a villain that rewrites the terrain |
-| **Theme** | it *is* the theme | the fail state is being capitalised. Say this in the description |
+| Overall | Finished, no crashes | Automated playthrough, submitted a week early |
+| Gameplay | One verb, fully mastered | The shift state machine; polish the feel and add nothing else |
+| Graphics | Instantly readable and distinct | Black type on cream, one blue body, one red threat |
+| Audio | The clunk | D17: typewriter samples, the highest value six hours in the project |
+| Innovation | Unfamiliar mechanics | One-button transformation, an antagonist that rewrites terrain |
+| Theme | The mechanic is the theme | The fail state is being capitalised; state this in the description |
 
 ---
 
-## After you submit
+## After submission
 
-1. Post a devlog on the itch page — it shows up in the jam feed and gets you plays.
-2. Play and rate other entries. Jammers who vote get votes.
-3. Do **not** add features after Nov 27. Bug fixes only.
-4. Voting runs to **Jan 1, 2027**.
+1. Post a devlog on the itch page. It appears in the jam feed and increases plays.
+2. Play and rate other entries. Jammers who vote receive votes.
+3. Make no feature changes after 27 November. Bug fixes only.
+4. Voting closes 1 January 2027.

@@ -1,7 +1,6 @@
 # STICKY KEYS — Build Plan
 
-> **This is the only document you need to read every day.**
-> It holds: where you are, what's left, every open decision and its options, and the cut order.
+> The daily reference: current status, outstanding work, open decisions with their options, and the cut order.
 > Update §3 (Status) and §4 (Decision log) at the end of every work session.
 
 | | |
@@ -39,8 +38,8 @@
 ## §2 — How to use this document
 
 - **Start of session:** read §3 (status) and pick the next unchecked box.
-- **Mid session:** if you find yourself wondering "should I do X?" — it's in §4. If it isn't, add it, decide it, move on.
-- **End of session:** tick what you finished, update the date in §3, and write one line in the session log.
+- **Mid session:** anything undecided belongs in §4. If it is not already there, add it, decide it, move on.
+- **End of session:** tick completed items, update the date in §3, and add one line to the session log.
 - **Panic:** go to §11.
 
 ---
@@ -85,7 +84,7 @@
 
 Legend: ✅ = decided (and already built), ⬜ = open, ❌ = rejected.
 
-Two columns matter most: **Blocks** (what you cannot start until this is decided) and **By** (the date you must stop thinking about it).
+Two columns carry the weight: **Blocks** (what cannot start before the decision) and **By** (the date the decision must be settled).
 
 ### A. Core mechanic
 
@@ -114,7 +113,7 @@ Two columns matter most: **Blocks** (what you cannot start until this is decided
 | ID | Decision | Options | Recommendation | Blocks | By |
 |---|---|---|---|---|---|
 | **D13** | ⬜ Art pipeline | Canvas primitives (now) / hand-drawn sprites / primitives + real display font | **Primitives + one display font for titles/HUD.** The type IS the aesthetic | Itch cover | Nov 18 |
-| **D14** | ⬜ Which font, and its licence | System serif (free, safe) / a bundled OFL face | **Bundle one OFL font, ship the licence file.** Check it before you fall in love with it | Everything visual | Nov 12 |
+| **D14** | ⬜ Which font, and its licence | System serif (free, safe) / a bundled OFL face | **Bundle one OFL font, ship the licence file.** Verify the licence before committing to it | Everything visual | Nov 12 |
 | **D15** | ✅ Palette | — | **Five colours, no sixth.** Locked in `tuning.js` | — | decided |
 | **D16** | ✅ Camera / zoom | — | **1.35×, player at 72% height.** Readable, and blank page above reads as sky | — | decided |
 | **D17** | ⬜ Audio: samples or synthesis? | Synthesised (now) / recorded typewriter + paper | **Samples.** The whole game is "a machine"; a machine needs a mechanism sound. Highest value-per-hour in the project | Final feel pass | Nov 18 |
@@ -131,7 +130,7 @@ Two columns matter most: **Blocks** (what you cannot start until this is decided
 
 ### Decision log
 
-Record the moment you choose, so future-you doesn't re-litigate:
+Record each choice, so it is not revisited later:
 
 | Date | ID | Chose | Why |
 |---|---|---|---|
@@ -183,7 +182,7 @@ One new idea per room. If a room needs two sentences to explain, split it or cut
 | 12 | the last line | gauntlet, everything | 165 | — | 45 s | ⬜ stub | no |
 | **B** | **MAJUSCULE** | the key itself slams down and capitalises swathes | timer | **boss** | 60 s | ⬜ stub | yes |
 
-If you fall behind: cut 9, 11, B in that order. The game is complete at 10 rooms.
+If the schedule slips: cut 9, 11, B in that order. The game is complete at 10 rooms.
 
 ---
 
@@ -203,7 +202,7 @@ Everything tunable is in **`src/data/tuning.js`**. Nothing else contains a magic
 
 **Live tuning:** press `[` and `]` in-game to change the current room's caps speed. When a number feels right, write it into `src/data/levels.js`.
 
-**After every change:** `node build.mjs && node tools/headless.mjs` — if a room becomes unwinnable, the bot will tell you.
+**After every change:** `node build.mjs && node tools/headless.mjs`. A room that has become unwinnable is reported by the bot.
 
 ---
 
@@ -248,9 +247,9 @@ See **`SUBMISSION.md`** for the full list and the itch copy. Minimum:
 
 ---
 
-## §11 — Panic mode (read only if you're behind)
+## §11 — Panic mode
 
-Cut in this exact order. Stop at the first thing that saves you.
+Cut in this order. Stop at the first cut that resolves the situation.
 
 1. **Cut rooms 9, 11, and the boss.** Ship 10 rooms. Nobody notices.
 2. **Cut the boss.** Ship 10 rooms and end on "the last line".
@@ -265,13 +264,13 @@ Cut in this exact order. Stop at the first thing that saves you.
 ## §12 — File map
 
 ```
-PLAN.md              ← you are here. The only doc you read daily
+PLAN.md              ← this file. The daily reference
 DESIGN.md            the pitch, the rules, what a room must do
 ROOMS.md             the detailed level sheet, one entry per room
 TECH.md              architecture, build commands, why the code looks like this
 AUDIO.md             the sound list and where each one fires
 SUBMISSION.md        itch checklist + page copy
-README.md            the front door for voters and future-you
+README.md            The front door for voters
 
 index.html           dev entry — loads the modules in order
 src/data/tuning.js   EVERY number

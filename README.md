@@ -1,97 +1,98 @@
 # STICKY KEYS
 
-> You are **minuscule** — the last lowercase letter on a page being retyped in all caps.
-> **One button. Only Shift.**
+A one-button platformer set on a single page of type that is being retyped in all caps.
 
-Hold **Shift** and you stretch into a capital **I** — taller, heavier, slower, and able to spring up to the next line.
-Release and you snap back to lowercase, small enough to slip through gaps a capital can't fit.
+The player is **minuscule**, the last lowercase letter on the page. Behind it, everything has already been retyped: black capitals, taller than before, safe to stand on. Ahead of it, the text is still soft. The retyping advances toward the margin in pulses, and only its moving edge is lethal.
 
-The retyping is behind you, sweeping toward the margin in pulses.
-Only the moving red edge kills. The text it has already passed is safe, solid ground.
+Holding **Shift** stretches the letter into a capital `I` — taller, heavier, slower, and able to spring upward. Releasing returns it to lowercase, small enough to pass through gaps a capital cannot. A meter drains while capital. At zero the letter locks as a capital permanently, which ends the run.
 
-Stay capital too long and you **LOCK** — permanently capital. Dead.
+*Dying means being capitalised.*
 
-*Dying in this game means being capitalised.*
-
-**The Majuscule is coming.**
-
-**Game Off 2026 — theme: SHIFT.**
+Game Off 2026. Theme: SHIFT.
 
 ---
 
-> **A note on the name.**
-> Windows shows its *Sticky Keys* prompt when you press Shift five times in a row.
-> This game is played by pressing Shift five hundred times in a row.
-> Windows will ask. Tell it no.
-> (Settings → Accessibility → Keyboard → Sticky Keys, if it gets unbearable.)
+## A note on the name
+
+Windows displays its Sticky Keys prompt when Shift is pressed five times in succession. This game is played by pressing Shift several hundred times, so the prompt will appear during play. Decline it.
+
+The feature can be disabled under Settings → Accessibility → Keyboard → Sticky Keys.
 
 ---
 
 ## Play
 
-Open **`dist/index.html`** in a browser. No server, no install, no dependencies.
+Open `dist/index.html` in a browser. No server, build step, or network access is required.
 
 ### Controls
 
 | Key | Action |
 |---|---|
-| `←` `→` | move |
-| `Shift` (or `Space`) | **hold** to spring upward and become capital |
-| `R` | restart the room |
-| `N` | skip to the next room (debug) |
-| `[` `]` | change the caps-lock speed live (tuning) |
-| `M` | mute |
+| `←` `→` | Move |
+| `Shift` (or `Space`) | Hold to spring upward and become capital |
+| `R` | Restart the room |
+| `N` | Skip to the next room (debug) |
+| `[` `]` | Adjust the caps-lock speed for the current room (tuning) |
+| `M` | Mute |
 
 ---
 
-## Develop
+## Development
 
-Requires Node 18+. There is nothing to install.
+Requires Node 18 or later. The project has no dependencies to install.
 
-```bash
-node serve.mjs            # http://127.0.0.1:8080/  — dev, refresh to reload
-node build.mjs            # -> dist/index.html      — the file you ship
-node tools/headless.mjs   # a bot plays the whole game; must print RESULT: PASS
-```
-
-`node build.mjs && node tools/headless.mjs` before every commit. If you change a level and break a jump, the bot tells you before a playtester does.
-
-### Where things are
-
-| If you want to change… | Edit |
+| Command | Result |
 |---|---|
-| how the game *feels* | `src/data/tuning.js` — every number lives here |
-| a level | `src/data/levels.js` — a room is data, not code |
-| any words on screen | `src/data/strings.js` |
-| the player (minuscule) | `src/game/player.js` |
-| the villain (the front) | `src/game/capsfront.js` |
-| anything visual | `src/engine/render.js` |
+| `node serve.mjs` | Dev server at `http://127.0.0.1:8080/` |
+| `node build.mjs` | Writes `dist/index.html`, the file distributed on itch.io |
+| `node tools/headless.mjs` | Plays the built game with a bot; prints `RESULT: PASS` when every room is completable |
 
-### Start here
-
-**Read [`PLAN.md`](PLAN.md).** It is the single source of truth: current status, every open decision with its options, the schedule, and the cut order.
-
-Then [`DESIGN.md`](DESIGN.md) (one page, the rules), [`ROOMS.md`](ROOMS.md) (the level sheet), [`TECH.md`](TECH.md) (architecture), [`AUDIO.md`](AUDIO.md) (the sound list), [`SUBMISSION.md`](SUBMISSION.md) (the shipping checklist).
-
----
-
-## Project layout
+`tools/headless.mjs` loads `dist/index.html` into a stubbed DOM, so the build must run first:
 
 ```
-index.html           dev entry — loads the modules in order
+node build.mjs && node tools/headless.mjs
+```
+
+Run this after changing level data or physics constants. The bot detects rooms that have become unwinnable, which is otherwise only found by a playtester.
+
+### Project layout
+
+```
+index.html           Dev entry; loads the modules in order
 src/data/            tuning, levels, strings
-src/core/state.js    the one mutable world object
+src/core/state.js    The single mutable world object
 src/engine/          input, audio, fx, particles, camera, render, util
 src/game/            collision, player, capsfront, rooms, flow
-src/main.js          boot + loop
-build.mjs            inlines everything into dist/index.html
-serve.mjs            zero-dependency dev server
-tools/headless.mjs   the bot that proves the game is completable
+src/main.js          Boot and loop
+build.mjs            Inlines every module into dist/index.html
+serve.mjs            Static dev server
+tools/headless.mjs   Automated playthrough
 ```
+
+### Where to change things
+
+| Target | File |
+|---|---|
+| Game feel (every constant) | `src/data/tuning.js` |
+| Levels | `src/data/levels.js` |
+| On-screen text | `src/data/strings.js` |
+| Player behaviour | `src/game/player.js` |
+| The caps-lock front | `src/game/capsfront.js` |
+| Rendering | `src/engine/render.js` |
+
+### Documentation
+
+| File | Contents |
+|---|---|
+| [`PLAN.md`](PLAN.md) | Current status, open decisions, schedule, cut order |
+| [`DESIGN.md`](DESIGN.md) | The rules and constraints a feature must serve |
+| [`ROOMS.md`](ROOMS.md) | Level specification, one entry per room |
+| [`TECH.md`](TECH.md) | Architecture and conventions |
+| [`AUDIO.md`](AUDIO.md) | Sound list and sources |
+| [`SUBMISSION.md`](SUBMISSION.md) | Shipping checklist and store copy |
 
 ---
 
 ## Licence
 
-MIT — see [`LICENSE`](LICENSE).
-Audio and fonts are credited in [`SUBMISSION.md`](SUBMISSION.md).
+MIT. See [`LICENSE`](LICENSE). Audio and font credits are listed in [`SUBMISSION.md`](SUBMISSION.md).

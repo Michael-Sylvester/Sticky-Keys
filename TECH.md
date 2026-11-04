@@ -1,114 +1,121 @@
-# TECH — how the code is arranged and why
+# STICKY KEYS — Technical notes
 
-## The stack, and why
+## The stack
 
-**Vanilla JavaScript. Canvas 2D. No dependencies. No framework. No bundler.**
+Vanilla JavaScript, Canvas 2D, no dependencies, no framework, no bundler. `build.mjs` is roughly seventy lines of file reading.
 
-For a three-week jam game this beats Unity, Godot, Phaser, and every other option because:
+The reasons this suits the project:
 
-- **No install, no build server, no version drift.** `node build.mjs` is 70 lines of `fs.readFileSync`.
-- **It runs from a URL.** Judges click a link; there is no 40 MB WebGL download on itch.
-- **The whole game is 46 KB.** It loads before they can change their mind.
-- **The thing you test is the thing you ship.** `dist/index.html` is the same code you played.
+- Nothing to install, so there is no toolchain to drift or break.
+- The output is one HTML file served from a URL, with no large download before play.
+- The complete game is under 50 KB.
+- The artifact that is tested is the artifact that ships.
 
-The cost: no scene editor, no asset pipeline, no physics engine. All of those are things this game doesn't use.
+The costs are also real: no scene editor, no asset pipeline, no physics engine. None of those are used by this game.
 
 ---
 
 ## Commands
 
-```bash
-node serve.mjs                 # dev server on http://127.0.0.1:8080/
-node build.mjs                 # -> dist/index.html  (this is what you upload)
-node tools/headless.mjs        # bot plays the whole game; must print RESULT: PASS
-node build.mjs && node tools/headless.mjs     # the one you run before every commit
+```
+node serve.mjs                 Dev server at http://127.0.0.1:8080/
+node build.mjs                 Writes dist/index.html
+node tools/headless.mjs        Automated playthrough; prints RESULT: PASS
 ```
 
 There is no `npm install`. `package.json` exists only for the script aliases.
+
+`tools/headless.mjs` reads `dist/index.html`, so a build must precede it:
+
+```
+node build.mjs && node tools/headless.mjs
+```
 
 ---
 
 ## Module map
 
-Modules are plain `<script>` files that attach themselves to a single global `LC`. No imports, no exports, no tree-shaking. Load order is the order in `index.html`.
+Modules are plain `<script>` files that attach themselves to a single global `LC`. There are no imports, no exports, and no tree-shaking. Load order is the order of the tags in `index.html`.
 
-| File | Owns |
+| File | Responsibility |
 |---|---|
-| `src/data/tuning.js` | **Every number in the game.** Also the palette. |
-| `src/core/state.js` | `LC.S` — the single mutable world object |
+| `src/data/tuning.js` | Every numeric constant in the game, plus the palette |
+| `src/core/state.js` | `LC.S`, the single mutable world object |
 | `src/data/strings.js` | All player-facing text |
 | `src/data/levels.js` | All room data |
 | `src/engine/util.js` | clamp, damp, overlap |
-| `src/engine/input.js` | Keyboard → `onShiftPress` / `onShiftRelease` / `onCommand` |
-| `src/engine/audio.js` | WebAudio + the named sound table |
+| `src/engine/input.js` | Keyboard events to `onShiftPress`, `onShiftRelease`, `onCommand` |
+| `src/engine/audio.js` | WebAudio and the named sound table |
 | `src/engine/fx.js` | Screen shake |
 | `src/engine/particles.js` | Ink flecks |
-| `src/engine/camera.js` | Follow + clamp |
+| `src/engine/camera.js` | Follow and clamp |
 | `src/engine/render.js` | All drawing |
-| `src/game/collision.js` | Tile AABB, axis-separated resolution, cracked-line breaking |
-| `src/game/player.js` | **The shift state machine. The most important file.** |
+| `src/game/collision.js` | Tile AABB, axis separation, cracked-line breaking |
+| `src/game/player.js` | The shift state machine |
 | `src/game/capsfront.js` | The retyping |
-| `src/game/rooms.js` | Build a grid from level data, reset the world |
-| `src/game/flow.js` | Mode machine: play / dead / win / done |
-| `src/main.js` | Boot + rAF loop |
+| `src/game/rooms.js` | Grid construction and world reset |
+| `src/game/flow.js` | Mode machine: play, dead, win, done |
+| `src/main.js` | Boot and requestAnimationFrame loop |
 
-**Adding a module:** create the file, wrap it in `(function (LC) { ... })(window.LC = window.LC || {});`, add a `<script src>` line inside the `BUILD:SCRIPTS` markers in `index.html`. That's it.
-
----
-
-## Conventions that matter
-
-**Every number lives in `tuning.js`.** If you find yourself typing `640` into a game file, stop.
-
-**Mutation is fine.** `LC.S` is one object; modules mutate it. Don't build an event bus for a game this size.
-
-**`S.p` is reassigned when a room loads.** Never cache it: `var p = S.p` at the top of a function is fine, `var P = LC.S.p` at module scope is a bug.
-
-**Growth anchors at the feet.** In `player.js`, changing form recomputes `y` from `feet`, never the reverse. This is what stops a shrinking player from teleporting into the ceiling.
+A new module needs three things: a file wrapped in `(function (LC) { ... })(window.LC = window.LC || {});`, a `<script src>` line in `index.html` between the `BUILD:SCRIPTS` markers, and nothing else.
 
 ---
 
-## The physics in one paragraph
+## Conventions
 
-Gravity 2200 px/s², tile size 32, axis-separated AABB. `moveX` then `moveY`, each resolving against the tile grid and snapping to the face it hit. `onGround` is set only by a downward landing, which also refills the air spring. The player's body is 20 wide; 26 tall lowercase, 62 tall capital. Pressing Shift checks `fits()` for the taller box at the current position *before* growing — no headroom means no spring, which is what makes tunnels feel like walls.
+**Constants live in `tuning.js`.** A numeric literal in a game file is a bug in waiting.
+
+**Mutation is the model.** `LC.S` is one object and modules mutate it directly. An event bus would be more structure than the game earns.
+
+**`S.p` is reassigned when a room loads.** It must be read through `LC.S.p` rather than cached at module scope. A local `var p = S.p` inside a function is fine.
+
+**Growth anchors at the feet.** In `player.js`, a change of form recomputes `y` from the feet, never the reverse. This is what prevents a shrinking player from being pushed into geometry above.
+
+---
+
+## Physics
+
+Gravity is 2200 px/s², tiles are 32 px, and collision is axis-separated AABB. `moveX` and `moveY` resolve independently, each snapping to the face that was hit. `onGround` is set only by a downward landing, which also refills the air spring.
+
+The body is 20 px wide, 26 px tall lowercase, and 62 px tall capital. Pressing Shift calls `fits()` for the taller box at the current position before growing. No headroom means no spring, which is what makes a tunnel feel like a wall.
 
 ---
 
 ## Coordinates
 
-- **World** is `roomW × 18` tiles. `row` is the tile row a body's **feet** rest on: `y = row * TILE`.
-- **A platform** is a fill from its `row` to `row2` (inclusive). A room's ground is usually `row = 15`.
-- **Screen** is 960×576. The camera scales by `ZOOM` (1.35), so the visible world is 711×427.
-- **HUD and overlays** draw after the camera transform is restored — they are screen space.
+- **World** is `roomW × 18` tiles. A room's `row` is the tile row the feet rest on, so `y = row * TILE`.
+- **A platform** fills from its `row` to `row2` inclusive. Ground is usually `row = 15`.
+- **Screen** is 960 × 576. The camera scales by `ZOOM` (1.35), giving a visible world of 711 × 427.
+- **HUD and overlays** are drawn after the camera transform is restored, so they are in screen space.
 
 ---
 
 ## Testing
 
-`tools/headless.mjs` loads `dist/index.html` into a stubbed DOM and runs a bot that:
+`tools/headless.mjs` loads the built game into a stubbed DOM and runs a bot that moves right, springs at gaps and walls, and holds Shift on cracked ground so it lands heavy enough to break through.
 
-- always runs right
-- springs at gaps, walls and ledges
-- holds Shift when standing on cracked ground, so it lands heavy and breaks through
+It asserts that every room is winnable, and that nine hundred frames of random input produce no exception. Level changes that make a room impossible are caught here rather than by a playtester.
 
-It asserts every room is winnable and that 900 frames of random input never throw. **If a level change makes a room impossible, this is what tells you** — before a playtester does.
-
-Add new bot behaviours when you add new verbs (ceiling switches will need one).
+New verbs need new bot behaviour. Ceiling switches will require an addition to the bot before the test covers them.
 
 ---
 
-## Swapping audio to real samples
+## Audio
 
-`src/engine/audio.js` has a `patch` object keyed by name: `shiftUp`, `shiftDown`, `airSpring`, `break_line`, `death`, `win`, `bell`, `faint`, `shiftBlocked`.
+`src/engine/audio.js` contains a `patch` object keyed by sound name: `shiftUp`, `shiftDown`, `airSpring`, `break_line`, `death`, `win`, `bell`, `faint`, `shiftBlocked`.
 
-Replace a function body with a sample player. Nothing else in the codebase changes. See `AUDIO.md` for the list.
+Replacing a function body with a sample player is a local change. No other file refers to how a sound is produced. See `AUDIO.md`.
 
 ---
 
-## Debug hooks (present in the shipped build, harmless)
+## Debug facilities
 
-- `?room=3` in the URL jumps to room 3
-- `[` / `]` change the current room's caps speed live
-- `R` restarts the room, `N` skips to the next, `M` mutes
-- `window.__dbg()` returns live game state
-- `window.__loadRoom(n)` jumps to a room
+Present in the shipped build; none of them affect play.
+
+| Trigger | Effect |
+|---|---|
+| `?room=3` in the URL | Loads room 3 |
+| `[` / `]` | Adjusts the current room's caps speed |
+| `R` / `N` / `M` | Restart room / next room / mute |
+| `window.__dbg()` | Returns live game state |
+| `window.__loadRoom(n)` | Loads room `n` |
