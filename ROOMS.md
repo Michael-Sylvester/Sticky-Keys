@@ -77,12 +77,12 @@ target:   ~30 s
 
 ## Outstanding
 
-### 06 — "the switch" ⬜
-**Teaches:** the third use of capital. A ceiling switch can only be pressed by a tall body.
+### 06 — "the switch" ✅
+**Teaches:** capital reaches a switch that lowercase cannot.
 **Front:** 110 px/s, 1.9 / 1.0.
-**New mechanic:** `switch` and `gate` tiles. The gate is solid until the switch is pressed.
-**Requires:** D5a in `PLAN.md`, roughly thirty minutes of work.
-**Layout:** a gate blocks the only route. The switch hangs at row 12 above a floor at row 15, out of range of a small jump and out of range of a spring unless Shift is held.
+**New mechanic:** tile 3 is a switch, a non-solid trigger that fires on contact with a capital body. Firing clears one run of tiles and fills another.
+**Requires:** none. Built.
+**Layout:** floor row 15 (x2–20) · chasm (x21–27) · floor row 15 (x28–46). A standing line of type at x21, rows 6–14, closes the only route. The switch hangs at (16, 13), in the open, reachable only by holding Shift beneath it. Pressing drops the line flat across the chasm, filling row 15 from x21 to x27. A block at rows 6–13 (x31–33) forces lowercase before the goal.
 **Target:** 30 s. **Cut:** no.
 
 ### 07 — "the low road" ⬜

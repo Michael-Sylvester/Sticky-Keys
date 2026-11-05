@@ -9,7 +9,7 @@
 | **Hard deadline** | **Dec 1, 2026, 13:37 PST (21:37 UTC)** |
 | **Self-imposed deadline** | **Nov 27, 2026** — submit a week early, patch after |
 | **Today** | Nov 4, 2026 |
-| **Days of work left** | 23 |
+| **Days of work left** | 22 |
 | **Engine** | Vanilla JavaScript + Canvas, no dependencies |
 | **Ship artifact** | `dist/index.html` (single file, uploaded to itch.io) |
 | **Source** | Public GitHub repo (required by the jam) |
@@ -59,8 +59,8 @@
 
 ### What does not exist yet
 
-- [ ] Git repository initialised + first commit pushed  ← **do this first, today**
-- [ ] Ceiling switch mechanic (the third reason to be capital) — see D5
+- [x] Git repository initialised + first commit pushed
+- [x] Ceiling switch mechanic (the third reason to be capital) — see D5
 - [ ] Rooms 6–12
 - [ ] Boss: the Majuscule
 - [ ] Title screen

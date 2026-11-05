@@ -28,6 +28,9 @@
             if (rx >= 0 && rx < S.roomW && ry >= 0 && ry < T.ROWS) S.grid[ry][rx] = code;
       });
 
+      /* ---- switches and the terrain they change -------------------------- */
+      LC.Doors.reset(S.room);
+
       /* ---- player ------------------------------------------------------ */
       S.p = LC.Player.create(S.room.start.tx, S.room.start.row);
 

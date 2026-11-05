@@ -126,6 +126,7 @@
     f: null,             // caps front (null if this room has none)
 
     cam: { x: 0, y: 0 },
+    doors: [],            // switches and the terrain they change
     particles: [],
     shakeT: 0,
     shakeMag: 0,
@@ -213,6 +214,11 @@
    A "row" is the SURFACE the feet rest on: y = row * TILE.
    Clearance rule: a ceiling 2 rows above the floor = a 1-tile tunnel (only
    lowercase fits). A step of 2 rows = reachable with one spring.
+   ------------------------------------------------------------------------
+     doors  : optional. switches and the terrain each one changes.
+              { sw:{x,y}, clear:[run...], fill:[run...] }
+              Fires when a CAPITAL body overlaps the switch tile, which is a
+              non-solid trigger. clear removes tiles, fill adds solid ones.
    ========================================================================= */
 (function (LC) {
   'use strict';
@@ -280,9 +286,29 @@
         { row: 13, x0: 33, x1: 44 },
         { row: 11, x0: 47, x1: 62 }
       ]
-    }
+    },
 
-    /* ---- rooms 6-12 are stubs in ROOMS.md. Add them here as they are built.
+    {
+      name: 'vi.  the switch',
+      w: 50, start: { tx: 4, row: 15 }, goal: { tx: 43, row: 15 },
+      front: { speed: 110, moveDur: 1.9, pauseDur: 1.0 },
+      note: 'Capital reaches a switch that lowercase cannot. The standing line falls into the chasm.',
+      plats: [
+        { row: 15, x0: 2,  x1: 20 },
+        { row: 15, x0: 28, x1: 46 },
+        { row: 6,  row2: 13, x0: 31, x1: 33 },
+        { row: 6,  row2: 14, x0: 21, x1: 21 }    // the standing line, closed at load
+      ],
+      doors: [
+        {
+          sw: { x: 16, y: 13 },
+          clear: [ { row: 6, row2: 14, x0: 21, x1: 21 } ],
+          fill:  [ { row: 15, x0: 21, x1: 27 } ]
+        }
+      ]
+    },
+
+    /* ---- rooms 7-12 are stubs in ROOMS.md. Add them here as they are built.
        Template:
 
     {
@@ -606,8 +632,11 @@
       return S.grid[ty][tx];
     },
 
+    /* 0 empty, 1 line, 2 cracked line, 3 switch (a trigger, not an obstacle) */
+    isSolidCode: function (code) { return code === 1 || code === 2; },
+
     solidAt: function (tx, ty) {
-      return Collision.tileAt(tx, ty) !== 0;
+      return Collision.isSolidCode(Collision.tileAt(tx, ty));
     },
 
     /* would a body of w x h at (x,y) be clear of geometry? */
@@ -930,6 +959,9 @@
             if (rx >= 0 && rx < S.roomW && ry >= 0 && ry < T.ROWS) S.grid[ry][rx] = code;
       });
 
+      /* ---- switches and the terrain they change -------------------------- */
+      LC.Doors.reset(S.room);
+
       /* ---- player ------------------------------------------------------ */
       S.p = LC.Player.create(S.room.start.tx, S.room.start.row);
 
@@ -962,6 +994,103 @@
   };
 
   LC.Rooms = Rooms;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/doors.js ------------------------------------------- */
+/* ============================================================================
+   DOORS — ceiling switches and the terrain they change.
+
+   The mechanic exists to force a rhythm: press while capital, then travel while
+   lowercase. A switch is a non-solid tile (code 3) that fires when a CAPITAL
+   body overlaps it. Firing does two things, both described per room in
+   `levels.js`:
+
+     clear : remove runs of tiles   (the standing line falls)
+     fill  : add solid tiles        (the line becomes the floor of the chasm)
+
+   Press state is per-room and rebuilt on every load, so a restart re-closes
+   everything. Doors must never be mutated on the level data itself.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Doors = {
+
+    reset: function (room) {
+      var list = room.doors || [];
+      LC.S.doors = list.map(function (d) {
+        return {
+          sw: d.sw,
+          clear: d.clear || [],
+          fill: d.fill || [],
+          pressed: false
+        };
+      });
+
+      /* the switch itself is a tile so it renders and reads as a trigger.
+         It is non-solid: Collision.isSolidCode ignores code 3. */
+      LC.S.doors.forEach(function (d) {
+        if (!d.sw) return;
+        if (d.sw.y >= 0 && d.sw.y < LC.T.ROWS &&
+            d.sw.x >= 0 && d.sw.x < LC.S.roomW) {
+          LC.S.grid[d.sw.y][d.sw.x] = 3;
+        }
+      });
+    },
+
+    isPressed: function (tx, ty) {
+      var list = LC.S.doors;
+      if (!list) return false;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].sw.x === tx && list[i].sw.y === ty) return list[i].pressed;
+      }
+      return false;
+    },
+
+    /* fires only for a capital body: a lowercase head never reaches the knob */
+    update: function () {
+      var S = LC.S, T = LC.T, p = S.p;
+      if (!p || !p.tall || !S.doors) return;
+
+      for (var i = 0; i < S.doors.length; i++) {
+        var d = S.doors[i];
+        if (d.pressed) continue;
+
+        var sx = d.sw.x * T.TILE;
+        var sy = d.sw.y * T.TILE;
+        var h = LC.Player.height();
+
+        if (p.x < sx + T.TILE && p.x + T.P_W > sx &&
+            p.y < sy + T.TILE && p.y + h > sy) {
+          Doors.open(d);
+        }
+      }
+    },
+
+    open: function (d) {
+      var T = LC.T;
+
+      d.pressed = true;
+      d.clear.forEach(function (run) { Doors.paint(run, 0); });
+      d.fill.forEach(function (run) { Doors.paint(run, 1); });
+
+      LC.Audio.play('switch');
+      LC.Fx.shake(8);
+      LC.Particles.burst(d.sw.x * T.TILE + T.TILE / 2,
+                         d.sw.y * T.TILE + T.TILE / 2,
+                         14, T.C.capsBar, 190);
+    },
+
+    paint: function (run, code) {
+      var S = LC.S, T = LC.T;
+      var rowEnd = (run.row2 === undefined) ? run.row : run.row2;
+      for (var y = run.row; y <= rowEnd; y++)
+        for (var x = run.x0; x <= run.x1; x++)
+          if (x >= 0 && x < S.roomW && y >= 0 && y < T.ROWS) S.grid[y][x] = code;
+    }
+  };
+
+  LC.Doors = Doors;
 })(window.LC = window.LC || {});
 
 /* ---- src/engine/render.js ---------------------------------------- */
@@ -1083,6 +1212,39 @@
       ctx.restore();
     },
 
+    /* a switch hangs on a cable from the machinery above the page */
+    switchTile: function (row, tx) {
+      var T = LC.T, C = T.C;
+      var x = tx * T.TILE + T.TILE / 2;
+      var y = row * T.TILE;
+      var pressed = LC.Doors.isPressed(tx, row);
+      var knobY = y + (pressed ? 12 : 21);
+
+      ctx.save();
+
+      ctx.strokeStyle = 'rgba(27,24,21,0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, knobY - 7);
+      ctx.stroke();
+
+      if (!pressed) {
+        ctx.strokeStyle = 'rgba(143,35,24,0.20)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, knobY, 13, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = pressed ? 'rgba(27,24,21,0.22)' : C.capsBar;
+      ctx.beginPath();
+      ctx.arc(x, knobY, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    },
+
     world: function () {
       var S = LC.S;
       for (var r = 0; r < LC.T.ROWS; r++) {
@@ -1090,6 +1252,7 @@
         while (c < S.roomW) {
           var t = S.grid[r][c];
           if (!t) { c++; continue; }
+          if (t === 3) { Render.switchTile(r, c); c++; continue; }
           var caps = LC.Front.isCaps(c);
           var c2 = c;
           while (c2 + 1 < S.roomW && S.grid[r][c2 + 1] === t &&
@@ -1396,6 +1559,8 @@
       LC.Player.update(dt);
       if (S.mode !== 'play') return;          // player may have died just now
 
+      LC.Doors.update();
+
       LC.Front.update(dt);
       if (S.mode !== 'play') return;
 
@@ -1470,6 +1635,7 @@
       f: S.f,
       grid: S.grid,
       roomW: S.roomW,
+      doors: S.doors,
       msg: S.msg,
       TILE: LC.T.TILE,
       ROWS: LC.T.ROWS

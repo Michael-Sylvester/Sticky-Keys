@@ -20,6 +20,11 @@
    A "row" is the SURFACE the feet rest on: y = row * TILE.
    Clearance rule: a ceiling 2 rows above the floor = a 1-tile tunnel (only
    lowercase fits). A step of 2 rows = reachable with one spring.
+   ------------------------------------------------------------------------
+     doors  : optional. switches and the terrain each one changes.
+              { sw:{x,y}, clear:[run...], fill:[run...] }
+              Fires when a CAPITAL body overlaps the switch tile, which is a
+              non-solid trigger. clear removes tiles, fill adds solid ones.
    ========================================================================= */
 (function (LC) {
   'use strict';
@@ -87,9 +92,29 @@
         { row: 13, x0: 33, x1: 44 },
         { row: 11, x0: 47, x1: 62 }
       ]
-    }
+    },
 
-    /* ---- rooms 6-12 are stubs in ROOMS.md. Add them here as they are built.
+    {
+      name: 'vi.  the switch',
+      w: 50, start: { tx: 4, row: 15 }, goal: { tx: 43, row: 15 },
+      front: { speed: 110, moveDur: 1.9, pauseDur: 1.0 },
+      note: 'Capital reaches a switch that lowercase cannot. The standing line falls into the chasm.',
+      plats: [
+        { row: 15, x0: 2,  x1: 20 },
+        { row: 15, x0: 28, x1: 46 },
+        { row: 6,  row2: 13, x0: 31, x1: 33 },
+        { row: 6,  row2: 14, x0: 21, x1: 21 }    // the standing line, closed at load
+      ],
+      doors: [
+        {
+          sw: { x: 16, y: 13 },
+          clear: [ { row: 6, row2: 14, x0: 21, x1: 21 } ],
+          fill:  [ { row: 15, x0: 21, x1: 27 } ]
+        }
+      ]
+    },
+
+    /* ---- rooms 7-12 are stubs in ROOMS.md. Add them here as they are built.
        Template:
 
     {

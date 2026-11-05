@@ -47,6 +47,7 @@
       f: S.f,
       grid: S.grid,
       roomW: S.roomW,
+      doors: S.doors,
       msg: S.msg,
       TILE: LC.T.TILE,
       ROWS: LC.T.ROWS

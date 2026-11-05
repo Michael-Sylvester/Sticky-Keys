@@ -81,6 +81,8 @@
       LC.Player.update(dt);
       if (S.mode !== 'play') return;          // player may have died just now
 
+      LC.Doors.update();
+
       LC.Front.update(dt);
       if (S.mode !== 'play') return;
 

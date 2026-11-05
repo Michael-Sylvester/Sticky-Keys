@@ -115,11 +115,23 @@ function bot() {
 
   setKey('ArrowRight', true);
 
+  // a switch is pressed by being capital while standing under it
+  for (const door of (d.doors || [])) {
+    if (door.pressed) continue;
+    const sx = door.sw.x * TILE;
+    if (P.x < sx + TILE && P.x + PW > sx) {
+      if (!held['ShiftLeft']) { setKey('ShiftLeft', true); pressAge = 0; }
+      return;
+    }
+  }
+
   if (crackedUnder) { setKey('ShiftLeft', true); pressAge = 0; return; }
 
-  const groundAhead = !!(grid[footRow] && grid[footRow][aheadTx]);
-  const wallAhead = !!(grid[bodyRow] && grid[bodyRow][aheadTx]);
-  const edgeAhead = !(grid[footRow] && grid[footRow][Math.floor((P.x + PW + 30) / TILE)]);
+  // tile 3 is a switch: a trigger, not somewhere to stand
+  const solid = v => v === 1 || v === 2;
+  const groundAhead = solid(grid[footRow] && grid[footRow][aheadTx]);
+  const wallAhead = solid(grid[bodyRow] && grid[bodyRow][aheadTx]);
+  const edgeAhead = !solid(grid[footRow] && grid[footRow][Math.floor((P.x + PW + 30) / TILE)]);
 
   if (P.onGround && (!groundAhead || wallAhead || edgeAhead) && !held['ShiftLeft']) {
     setKey('ShiftLeft', true);

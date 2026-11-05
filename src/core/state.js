@@ -16,6 +16,7 @@
     f: null,             // caps front (null if this room has none)
 
     cam: { x: 0, y: 0 },
+    doors: [],            // switches and the terrain they change
     particles: [],
     shakeT: 0,
     shakeMag: 0,

@@ -13,8 +13,11 @@
       return S.grid[ty][tx];
     },
 
+    /* 0 empty, 1 line, 2 cracked line, 3 switch (a trigger, not an obstacle) */
+    isSolidCode: function (code) { return code === 1 || code === 2; },
+
     solidAt: function (tx, ty) {
-      return Collision.tileAt(tx, ty) !== 0;
+      return Collision.isSolidCode(Collision.tileAt(tx, ty));
     },
 
     /* would a body of w x h at (x,y) be clear of geometry? */

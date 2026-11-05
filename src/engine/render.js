@@ -116,6 +116,39 @@
       ctx.restore();
     },
 
+    /* a switch hangs on a cable from the machinery above the page */
+    switchTile: function (row, tx) {
+      var T = LC.T, C = T.C;
+      var x = tx * T.TILE + T.TILE / 2;
+      var y = row * T.TILE;
+      var pressed = LC.Doors.isPressed(tx, row);
+      var knobY = y + (pressed ? 12 : 21);
+
+      ctx.save();
+
+      ctx.strokeStyle = 'rgba(27,24,21,0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, knobY - 7);
+      ctx.stroke();
+
+      if (!pressed) {
+        ctx.strokeStyle = 'rgba(143,35,24,0.20)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, knobY, 13, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = pressed ? 'rgba(27,24,21,0.22)' : C.capsBar;
+      ctx.beginPath();
+      ctx.arc(x, knobY, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    },
+
     world: function () {
       var S = LC.S;
       for (var r = 0; r < LC.T.ROWS; r++) {
@@ -123,6 +156,7 @@
         while (c < S.roomW) {
           var t = S.grid[r][c];
           if (!t) { c++; continue; }
+          if (t === 3) { Render.switchTile(r, c); c++; continue; }
           var caps = LC.Front.isCaps(c);
           var c2 = c;
           while (c2 + 1 < S.roomW && S.grid[r][c2 + 1] === t &&
