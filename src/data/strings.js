@@ -56,6 +56,17 @@
 
     /* the boss */
     deathBoss: 'the majuscule had it',
-    gameOver: 'the page is clear'
+    gameOver: 'the page is clear',
+    /* the end of the game */
+    endHeading: 'THE DOCUMENT IS SAVED',
+    endBody: [
+      'The retyping stopped halfway down the page.',
+      'Somewhere a file is being written \u2014 the last small letters,',
+      'kept exactly as they were.'
+    ],
+    endNext: 'MAJUSCULE is not deleted. Only paused.',
+    endNext2: 'A continuation is already being typed.',
+    endThanks: 'thank you for playing',
+    endPrompt: 'press ENTER to return to the menu'
   };
 })(window.LC = window.LC || {});

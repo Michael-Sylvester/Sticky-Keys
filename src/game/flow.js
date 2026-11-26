@@ -61,7 +61,7 @@
 
       if (k === 'KeyM') { LC.Audio.setMuted(!LC.Audio.isMuted()); return; }
 
-      if (k === 'Enter' && S.mode === 'done') { LC.Rooms.load(0); return; }
+      if (k === 'Enter' && S.mode === 'done') { LC.Screen.open(); return; }
     },
 
     update: function (dt) {

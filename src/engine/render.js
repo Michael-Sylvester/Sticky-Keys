@@ -635,16 +635,31 @@
       }
 
       if (S.mode === 'done') {
-        ctx.fillStyle = 'rgba(14,13,12,0.9)';
+        ctx.fillStyle = 'rgba(14,13,12,0.92)';
         ctx.fillRect(0, 0, T.W, T.H);
+
         ctx.fillStyle = '#f2ece0';
-        ctx.font = 'italic 20px Georgia, serif';
-        ctx.fillText(LC.Text.endLine, T.W / 2, T.H / 2 - 42);
-        ctx.font = 'bold 52px Georgia, serif';
-        ctx.fillText(LC.Text.title, T.W / 2, T.H / 2 + 22);
-        ctx.font = '15px Georgia, serif';
-        ctx.fillStyle = 'rgba(242,236,224,0.6)';
-        ctx.fillText(LC.Text.endPrompt, T.W / 2, T.H / 2 + 64);
+        ctx.font = 'bold 40px Georgia, serif';
+        ctx.fillText(LC.Text.endHeading, T.W / 2, 176);
+
+        ctx.font = '17px Georgia, serif';
+        ctx.fillStyle = 'rgba(242,236,224,0.82)';
+        for (var b = 0; b < LC.Text.endBody.length; b++) {
+          ctx.fillText(LC.Text.endBody[b], T.W / 2, 230 + b * 28);
+        }
+
+        ctx.font = 'italic 17px Georgia, serif';
+        ctx.fillStyle = 'rgba(242,236,224,0.62)';
+        ctx.fillText(LC.Text.endNext, T.W / 2, 356);
+        ctx.fillText(LC.Text.endNext2, T.W / 2, 382);
+
+        ctx.font = 'bold 26px Georgia, serif';
+        ctx.fillStyle = '#f2ece0';
+        ctx.fillText(LC.Text.endThanks, T.W / 2, 452);
+
+        ctx.font = '14px Georgia, serif';
+        ctx.fillStyle = 'rgba(242,236,224,0.55)';
+        ctx.fillText(LC.Text.endPrompt, T.W / 2, 512);
       }
 
       /* the controls, on screen at all times */
