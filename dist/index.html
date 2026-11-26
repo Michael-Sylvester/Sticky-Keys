@@ -245,6 +245,7 @@
 
     /* the ink box */
     dispenser: 'INK',
+    menuButton: 'MENU',
 
     /* the boss */
     deathBoss: 'the majuscule had it',
@@ -739,27 +740,11 @@
      blocked, or no WebAudio) the synthesised patch underneath still plays, so
      the game is never silent. */
   var SAMPLE_DIR = 'assets/audio/';
-  var FILES = {
-    shiftUp:      'ShiftUp Clunk.wav',
-    shiftBlocked: 'ShiftUp Jamming sound.wav',
-    break_line:   'Paper Tear.wav',
-    win:          'Typwriter Bell.wav',
-    bell:         'Typwriter Bell.wav',
-    advance:      'mixkit-typewriter-classic-return-1381.wav'
-  };
+  var FILES = {};                 /* recordings retired: the synth patches are the sound */
+
   var samples = {};
 
-  function loadSamples() {
-    if (!actx || !window.fetch) return;
-    Object.keys(FILES).forEach(function (cue) {
-      var url = SAMPLE_DIR + encodeURIComponent(FILES[cue]);
-      fetch(url)
-        .then(function (r) { return r.arrayBuffer(); })
-        .then(function (buf) { return actx.decodeAudioData(buf); })
-        .then(function (decoded) { samples[cue] = decoded; })
-        .catch(function () { /* falls back to the synth patch */ });
-    });
-  }
+  function loadSamples() { /* nothing to load */ }
 
   function unlock() {
     if (actx) {
@@ -806,6 +791,12 @@
       tone(1320, 0.5, 'sine', 0.05, 1760);
     },
     ink:       function () { tone(880, 0.07, 'sine', 0.05, 1320); },
+
+    /* the boss. These want recordings; until then they are shaped noise. */
+    slam:      function () { tone(58, 0.34, 'sawtooth', 0.13, 28); },
+    crush:     function () { tone(44, 0.52, 'square', 0.15, 20); tone(120, 0.18, 'sawtooth', 0.06, 40); },
+    bodyHit:   function () { tone(150, 0.16, 'square', 0.11, 55); },
+    summon:    function () { tone(180, 0.55, 'triangle', 0.09, 620); tone(90, 0.55, 'sine', 0.07, 320); },
     bounce:    function () { tone(90, 0.18, 'square', 0.09, 45); tone(420, 0.10, 'triangle', 0.05, 620); },
     bell:      function () { tone(1568, 0.6, 'sine', 0.05, 1400); }
   };
@@ -1923,7 +1914,7 @@
     afterHit: function (b) {
       b.t = 0;
       if (b.dead) { b.mode = 'dying'; LC.S.ending = true; return; }
-      if (b.summon) { b.mode = 'summon'; b.summoned = false; b.summon = false; return; }
+      if (b.summon) { b.mode = 'summon'; b.summoned = false; b.summon = false; LC.Audio.play('summon'); return; }
       b.mode = 'recoil';
     },
 
@@ -1933,7 +1924,7 @@
 
       b.lives--;
       b.t = -T.BOSS_UP;                     // hangs higher for longer
-      LC.Audio.play('impactBreak');
+      LC.Audio.play('crush');
       LC.Fx.shake(10);
       LC.Particles.burst(b.x + b.w / 2, b.y + b.h, 20, T.C.capsBar, 240);
 
@@ -1988,7 +1979,7 @@
 
       p.meter -= T.BOSS_PENALTY;
       LC.Fx.shake(12);
-      LC.Audio.play('death');
+      LC.Audio.play('bodyHit');
       if (p.meter <= 0) {
         p.meter = 0;
         LC.Flow.die(LC.Text.deathBoss);
@@ -2051,6 +2042,7 @@
         if (solid || b.y + b.h >= T.ROWS * T.TILE) {
           b.y = row * T.TILE - b.h;
           b.y = Math.max(b.homeY, b.y);
+          LC.Audio.play('slam');
           Boss.hitPlayer();
           if (b.dead || b.summon) { Boss.afterHit(b); return; }
           b.mode = 'impact';
@@ -2629,6 +2621,12 @@
       }
     },
 
+    /* the menu button, in screen space */
+    menuRect: function () {
+      var T = LC.T;
+      return { x: T.W - 84, y: 52, w: 62, h: 22 };
+    },
+
     /* ---- context bridge for the screen layer --------------------------- */
     screenCtx: function (what) {
       if (what === 'save') ctx.save();
@@ -3110,6 +3108,47 @@
   'use strict';
 
   var lastT = 0;
+  var ctx = null;
+  var hoverMenu = false;
+
+  /* the way back to the menu, in screen space. Render.menuRect() returns the
+     same numbers; this copy exists so the button can be drawn and hit-tested
+     without the renderer, which keeps the two from drifting apart silently. */
+  function menuRect() {
+    var T = LC.T;
+    return { x: T.W - 84, y: 52, w: 62, h: 22 };
+  }
+
+  function drawMenuButton() {
+    var S = LC.S;
+    if (!ctx) return;
+    if (S.mode !== 'play' && S.mode !== 'dead' && S.mode !== 'win') return;
+
+    var r = menuRect();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    /* a hovered button lifts: a warmer fill, a darker edge */
+    ctx.fillStyle = hoverMenu ? 'rgba(27,24,21,0.16)' : 'rgba(27,24,21,0.08)';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+
+    ctx.strokeStyle = hoverMenu ? 'rgba(27,24,21,0.85)' : 'rgba(27,24,21,0.45)';
+    ctx.lineWidth = hoverMenu ? 2 : 1;
+    ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+
+    ctx.fillStyle = hoverMenu ? 'rgba(27,24,21,0.95)' : 'rgba(27,24,21,0.68)';
+    ctx.font = 'bold 11px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(LC.Text.menuButton, r.x + r.w / 2, r.y + 15);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  function toMenu() {
+    var S = LC.S;
+    if (S.mode === 'menu' || S.mode === 'story' || S.mode === 'about') return;
+    LC.Screen.open();
+  }
 
   function frame(t) {
     if (!lastT) lastT = t;
@@ -3120,16 +3159,19 @@
 
     LC.Flow.update(dt);
     LC.Render.frame();
-  LC.Screen.tick();
-  LC.Screen.draw();
+    LC.Screen.tick();
+    LC.Screen.draw();
+    drawMenuButton();
 
     window.requestAnimationFrame(frame);
   }
 
   function boot() {
     var cv = document.getElementById('c');
-    LC.Render.init(cv.getContext('2d'));
-    LC.Screen.init(cv.getContext('2d'));
+    ctx = cv.getContext('2d');
+
+    LC.Render.init(ctx);
+    LC.Screen.init(ctx);
 
     LC.Input.init();
     LC.Flow.init();
@@ -3141,6 +3183,30 @@
       var m = /[?&]room=(\d+)/.exec(window.location.search || '');
       if (m) LC.Rooms.load(parseInt(m[1], 10) - 1);
     } catch (e) { /* file:// with no query string */ }
+
+    /* ---- the menu button: click it, or press Escape ---- */
+    if (cv.addEventListener) cv.addEventListener('click', function (ev) {
+      if (LC.S.mode === 'menu' || LC.S.mode === 'story' || LC.S.mode === 'about') return;
+      var box = cv.getBoundingClientRect();
+      var sx = (ev.clientX - box.left) * (LC.T.W / box.width);
+      var sy = (ev.clientY - box.top) * (LC.T.H / box.height);
+      var r = menuRect();
+      if (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h) toMenu();
+    });
+
+    window.addEventListener('keydown', function (ev) {
+      if (ev.code === 'Escape') toMenu();
+    });
+
+    /* ---- hover state for the menu button ---- */
+    if (cv.addEventListener) cv.addEventListener('mousemove', function (ev) {
+      var box = cv.getBoundingClientRect();
+      var sx = (ev.clientX - box.left) * (LC.T.W / box.width);
+      var sy = (ev.clientY - box.top) * (LC.T.H / box.height);
+      var r = menuRect();
+      hoverMenu = (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h);
+      cv.style.cursor = hoverMenu ? 'pointer' : 'default';
+    });
 
     window.requestAnimationFrame(frame);
   }

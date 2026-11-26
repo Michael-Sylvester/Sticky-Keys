@@ -53,6 +53,7 @@
 
     /* the ink box */
     dispenser: 'INK',
+    menuButton: 'MENU',
 
     /* the boss */
     deathBoss: 'the majuscule had it',

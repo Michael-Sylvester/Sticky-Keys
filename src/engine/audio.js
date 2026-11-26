@@ -18,27 +18,11 @@
      blocked, or no WebAudio) the synthesised patch underneath still plays, so
      the game is never silent. */
   var SAMPLE_DIR = 'assets/audio/';
-  var FILES = {
-    shiftUp:      'ShiftUp Clunk.wav',
-    shiftBlocked: 'ShiftUp Jamming sound.wav',
-    break_line:   'Paper Tear.wav',
-    win:          'Typwriter Bell.wav',
-    bell:         'Typwriter Bell.wav',
-    advance:      'mixkit-typewriter-classic-return-1381.wav'
-  };
+  var FILES = {};                 /* recordings retired: the synth patches are the sound */
+
   var samples = {};
 
-  function loadSamples() {
-    if (!actx || !window.fetch) return;
-    Object.keys(FILES).forEach(function (cue) {
-      var url = SAMPLE_DIR + encodeURIComponent(FILES[cue]);
-      fetch(url)
-        .then(function (r) { return r.arrayBuffer(); })
-        .then(function (buf) { return actx.decodeAudioData(buf); })
-        .then(function (decoded) { samples[cue] = decoded; })
-        .catch(function () { /* falls back to the synth patch */ });
-    });
-  }
+  function loadSamples() { /* nothing to load */ }
 
   function unlock() {
     if (actx) {
@@ -85,6 +69,12 @@
       tone(1320, 0.5, 'sine', 0.05, 1760);
     },
     ink:       function () { tone(880, 0.07, 'sine', 0.05, 1320); },
+
+    /* the boss. These want recordings; until then they are shaped noise. */
+    slam:      function () { tone(58, 0.34, 'sawtooth', 0.13, 28); },
+    crush:     function () { tone(44, 0.52, 'square', 0.15, 20); tone(120, 0.18, 'sawtooth', 0.06, 40); },
+    bodyHit:   function () { tone(150, 0.16, 'square', 0.11, 55); },
+    summon:    function () { tone(180, 0.55, 'triangle', 0.09, 620); tone(90, 0.55, 'sine', 0.07, 320); },
     bounce:    function () { tone(90, 0.18, 'square', 0.09, 45); tone(420, 0.10, 'triangle', 0.05, 620); },
     bell:      function () { tone(1568, 0.6, 'sine', 0.05, 1400); }
   };

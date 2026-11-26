@@ -362,6 +362,12 @@
       }
     },
 
+    /* the menu button, in screen space */
+    menuRect: function () {
+      var T = LC.T;
+      return { x: T.W - 84, y: 52, w: 62, h: 22 };
+    },
+
     /* ---- context bridge for the screen layer --------------------------- */
     screenCtx: function (what) {
       if (what === 'save') ctx.save();

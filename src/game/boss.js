@@ -50,7 +50,7 @@
     afterHit: function (b) {
       b.t = 0;
       if (b.dead) { b.mode = 'dying'; LC.S.ending = true; return; }
-      if (b.summon) { b.mode = 'summon'; b.summoned = false; b.summon = false; return; }
+      if (b.summon) { b.mode = 'summon'; b.summoned = false; b.summon = false; LC.Audio.play('summon'); return; }
       b.mode = 'recoil';
     },
 
@@ -60,7 +60,7 @@
 
       b.lives--;
       b.t = -T.BOSS_UP;                     // hangs higher for longer
-      LC.Audio.play('impactBreak');
+      LC.Audio.play('crush');
       LC.Fx.shake(10);
       LC.Particles.burst(b.x + b.w / 2, b.y + b.h, 20, T.C.capsBar, 240);
 
@@ -115,7 +115,7 @@
 
       p.meter -= T.BOSS_PENALTY;
       LC.Fx.shake(12);
-      LC.Audio.play('death');
+      LC.Audio.play('bodyHit');
       if (p.meter <= 0) {
         p.meter = 0;
         LC.Flow.die(LC.Text.deathBoss);
@@ -178,6 +178,7 @@
         if (solid || b.y + b.h >= T.ROWS * T.TILE) {
           b.y = row * T.TILE - b.h;
           b.y = Math.max(b.homeY, b.y);
+          LC.Audio.play('slam');
           Boss.hitPlayer();
           if (b.dead || b.summon) { Boss.afterHit(b); return; }
           b.mode = 'impact';
