@@ -15,6 +15,8 @@
 
     LC.Flow.update(dt);
     LC.Render.frame();
+  LC.Screen.tick();
+  LC.Screen.draw();
 
     window.requestAnimationFrame(frame);
   }
@@ -22,10 +24,11 @@
   function boot() {
     var cv = document.getElementById('c');
     LC.Render.init(cv.getContext('2d'));
+    LC.Screen.init(cv.getContext('2d'));
 
     LC.Input.init();
     LC.Flow.init();
-    LC.Flow.start();
+    LC.Screen.open();
 
     /* ?room=3 jumps straight to a room. Handy for testing, harmless in the
        shipped build. */
@@ -45,9 +48,15 @@
       roomIndex: S.roomIndex,
       p: S.p,
       f: S.f,
+      room: S.room,
+      levelCount: LC.Rooms.count(),
       grid: S.grid,
       roomW: S.roomW,
       doors: S.doors,
+      enemies: S.enemies,
+      ink: S.ink,
+      dispensers: S.dispensers,
+      boss: S.boss,
       msg: S.msg,
       TILE: LC.T.TILE,
       ROWS: LC.T.ROWS

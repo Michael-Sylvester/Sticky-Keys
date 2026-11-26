@@ -8,11 +8,11 @@
 | **Jam** | Game Off 2026 — theme: **SHIFT** |
 | **Hard deadline** | **Dec 1, 2026, 13:37 PST (21:37 UTC)** |
 | **Self-imposed deadline** | **Nov 27, 2026** — submit a week early, patch after |
-| **Today** | Nov 4, 2026 |
+| **Today** | Nov 5, 2026 |
 | **Days of work left** | 22 |
 | **Engine** | Vanilla JavaScript + Canvas, no dependencies |
 | **Ship artifact** | `dist/index.html` (single file, uploaded to itch.io) |
-| **Source** | Public GitHub repo (required by the jam) |
+| **Source** | Public GitHub repo: [Sticky-Keys](https://github.com/Michael-Sylvester/Sticky-Keys) |
 
 ---
 
@@ -48,20 +48,30 @@
 
 ### What exists and is verified
 
-- [x] Playable prototype: 5 rooms, player state machine, caps front, HUD, particles, camera, screen shake
-- [x] Headless test harness that plays the game with a bot — **all 5 rooms completable**
-- [x] Zero-dependency build (`node build.mjs` → `dist/index.html`, 46 KB)
+- [x] Playable prototype: 6 rooms (including ceiling switch & doors in Room 6), player state machine, caps front, HUD, particles, camera, screen shake
+- [x] Headless test harness that plays the game with a bot — **all 6 rooms completable**
+- [x] Zero-dependency build (`node build.mjs` → `dist/index.html`)
 - [x] Zero-dependency dev server (`node serve.mjs`)
-- [x] Source split into 17 modules; all numbers live in `src/data/tuning.js`
+- [x] Source split into 18 modules (added `src/game/doors.js`); all numbers live in `src/data/tuning.js`
 - [x] All content lives in `src/data/levels.js` — a room is data, not code
 - [x] `?room=N` URL parameter to jump to any room
 - [x] Live tuning: `[` and `]` change the caps speed while playing
+- [x] Git repository initialised and published to GitHub ([Michael-Sylvester/Sticky-Keys](https://github.com/Michael-Sylvester/Sticky-Keys))
+- [x] Ceiling switch mechanic (the third reason to be capital) — see D5 / `doors.js`
+- [x] Room restructure: redundant tunnel room cut, rooms renumbered, new room 06 "the ascent" built
+- [x] Test bot can turn around: it flips direction after 0.3 s without horizontal progress, but only at a real dead end (no ground ahead, nothing to climb, not breaking a line)
+- [x] Test bot supports `gates`: a room can hand it a movement mode at waypoints. Inert when a room declares none
+- [ ] **Room 07 needs a human playtest.** It is built to spec — two 7-tile shafts with five alternating ledges each, a barrier between them, hand-verified pending. The bot skips it, so nothing automated protects it from future breakage
+- [x] Difficulty pass: rooms 01–04 flattened to one-row steps; the double jump enters in room 05 as a high line; control legend pinned on screen
+- [x] Coyote time added: `onGround` flickered every frame while running, so half of all presses spent the weak mid-air spring
+- [x] Level structure settled: room = one screen, level = a chain of rooms, death restarts the room. Level 09 is the first chain
 
 ### What does not exist yet
 
-- [x] Git repository initialised + first commit pushed
-- [x] Ceiling switch mechanic (the third reason to be capital) — see D5
-- [ ] Rooms 6–12
+- [ ] Rooms 08–09 (08 the grotesque/enemy, 09 a three-room level) and the boss
+- [x] `hint` field: persistent on-screen explanation for tutorial rooms (works; rooms 03–06 still need their lines written)
+- [ ] `enemy` mechanic (specified in `ROOMS.md`, not built)
+- [ ] `ink` pickups (specified, not built)
 - [ ] Boss: the Majuscule
 - [ ] Title screen
 - [ ] End screen (currently a plain overlay)
@@ -75,7 +85,20 @@
 | Date | What I did | What's next |
 |---|---|---|
 | Nov 4 | Scaffolding: module split, build, headless test, docs | `git init` + commit + ceiling switch |
-| | | |
+| Nov 5 | Git repo published to GitHub ([Sticky-Keys](https://github.com/Michael-Sylvester/Sticky-Keys)), ceiling switch & door system (`src/game/doors.js`), Room 6 ("the switch") built & bot-verified | Rooms 7–8 ("the low road" & "the widower") |
+| Nov 13 | Cut the redundant tunnel room, renumbered 02–05, built room 06 "the ascent" (vertical climb, bot-verified) | Revise room 08, then 10–12 |
+| Nov 13 | Flattened 01–04 to one-row steps, rebuilt 06 as a stair with holes, pinned the legend on screen. Mid-air spring fixed at 60% of ground height; coyote time added (half of all presses were spending the weak spring). Room 05 rebuilt as a 96 px rise: single spring peaks at 88 px and cannot reach, double at 138 px | Play rooms 01–06 by hand |
+| Nov 13 | Level structure settled: 01–08 single rooms, 09 a three-room chain, 10 the boss, 11+ generated. Enemy and ink specified. "Thinking window" removed — the front's rest is a timing gate, not a planning beat | Build 07 the widower |
+| Nov 13 | Audio spec settled (D17): movement is typing, distance-driven step bed, four death cues, the margin bell reserved for the front only. Twelve assets to source, everything else derived. See `AUDIO.md` | Source the 12 audio files; build 07 |
+| Nov 25 | Room 01 given a single ink drop by the breakable line, **no front**, and its margin restored. Room 02 cut to a single drop just past the switch. Rooms 02 and 03 merged into one room teaching the second spring twice and the switch bridge. The game is now six rooms | Rework rooms 3–6 the same way |
+| Nov 25 | **Ink added.** The bar no longer refills on its own: drops along the route are the only source, a spring costs 8 flat, and a press is refused without ink. Drops are auto-placed every 10 tiles on the floor, with per-room overrides. `tools/test-ink.mjs` covers collection, the absent trickle, the refusal, the press cost and the drop count | Level design pass: two mechanics per room, no flat stretches |
+| Nov 23 | Level 09 rebuilt as **one continuous 180-tile world**: three stretches stitched by `LC.Rooms.flatten`, no checkpoints, death restarts the whole level, and the front runs at 200 px/s for the entire length | Level 07 hand playtest; then the boss |
+| Nov 23 | Rooms inside a level now end on three pulsing dots at the goal column, so a mid-level room has a visible way on. The margin stays hidden until the level's last room | Level 07 hand playtest; then the boss |
+| Nov 23 | Progression now reads as two numbers — `level 9 / 9 · room 2 / 3` — and the margin marker is hidden until a level's last room. `tools/test-levels.mjs` covers the grouping, the HUD string and the margin visibility | Level 07 hand playtest; then the boss |
+| Nov 23 | Level 09 built as a chained three-room level. Levels are now a first-class idea: a room may carry `level`, the HUD counts levels rather than rooms, and death still restarts only the current room. All three rooms bot-verified with no deaths | Level 07 hand playtest; then the boss |
+| Nov 22 | Caps bounce: meeting a grotesque while capital throws the body up and away at 800 px/s — about 350 px, ten tiles — with 0.18 s of no steering, and costs 24 points of bar capacity for the rest of the room, floor 40. A bounce can throw the player back into the front. Second patrol (`W`, 70 px/s) added past the bridge. New `tools/test-bounce.mjs` proves all of it | Room 07 hand playtest; then 09 |
+| Nov 22 | Room 08 "the grotesque" built: patrol system (`src/game/enemies.js`), contact death, blackletter draw, and a bot rule that hops a patrol in its path. Room 8 is bot-verified with no deaths | Room 07 hand playtest; then 09 and the boss |
+| Nov 22 | Room 07 settled: shaft one restored to the shape that plays well (right, left, right), shaft two mirrored from it, top ledge cut to two tiles so the descent can be entered, and a ceiling-height wall added over the descent so it cannot be jumped over. Browser test added a `botSkip` flag. **Needs a human playtest** | Build 08 the grotesque (enemy), then 09 and the boss |
 | | | |
 
 ---
@@ -94,7 +117,7 @@ Two columns carry the weight: **Blocks** (what cannot start before the decision)
 | **D2** | ⬜ Does the front accelerate while *you* are capital? | No (meter only) / Yes, +40% speed while capital | **Try YES.** It makes the penalty diegetic and may let you delete the meter entirely. A/B it for one session | Rooms 6+ balance | Nov 12 |
 | **D3** | ⬜ What is LOCK, exactly? | Instant death / 0.4 s of watching yourself turn to stone, then death / survivable if someone frees you | **0.4 s freeze then death.** The moment is the point | Nothing | Nov 14 |
 | **D4** | ✅ Air spring? | None / one per airtime / unlimited | **One per airtime.** It is the skill ceiling | — | decided |
-| **D5** | ⬜ **Third use for capital** (critical — you currently have one) | (a) ceiling switch only a tall body reaches, (b) block the front for 1 s with your own bar, (c) bridge a gap by lying down as a capital | **Do (a) first** — 30 minutes, unlocks a whole puzzle family. Add (b) if rooms feel samey | Rooms 6+ | Nov 10 |
+| **D5** | ✅ **Third use for capital** | (a) ceiling switch only a tall body reaches, (b) block the front for 1 s with your own bar, (c) bridge a gap by lying down as a capital | **Chose (a)** — ceiling switch & door system built in `src/game/doors.js`, introduced in Room 6 | — | decided |
 | **D6** | ⬜ Carryable object (a full stop that follows you, ink drops)? | Yes / No | **No for v1.** Every object doubles collision + state work | — | Nov 20 |
 | **D7** | ⬜ Mid-room checkpoint, or full restart? | Restart only / one checkpoint per room | **Restart only** — but it forces rooms ≤40 s. Respect that limit | All room design | decided |
 
@@ -116,7 +139,7 @@ Two columns carry the weight: **Blocks** (what cannot start before the decision)
 | **D14** | ⬜ Which font, and its licence | System serif (free, safe) / a bundled OFL face | **Bundle one OFL font, ship the licence file.** Verify the licence before committing to it | Everything visual | Nov 12 |
 | **D15** | ✅ Palette | — | **Five colours, no sixth.** Locked in `tuning.js` | — | decided |
 | **D16** | ✅ Camera / zoom | — | **1.35×, player at 72% height.** Readable, and blank page above reads as sky | — | decided |
-| **D17** | ⬜ Audio: samples or synthesis? | Synthesised (now) / recorded typewriter + paper | **Samples.** The whole game is "a machine"; a machine needs a mechanism sound. Highest value-per-hour in the project | Final feel pass | Nov 18 |
+| **D17** | ✅ Audio | Synthesised / recorded / hybrid | **Hybrid.** Twelve recorded assets for the signature sounds; everything else derived by playback rate and gain, plus a synthesised thump. Four distinct death cues. Distance-driven step bed sitting 12 dB under the clunk. Full spec and asset list in `AUDIO.md` | Juice pass | settled |
 | **D18** | ⬜ Mobile / touch? | No / two-button touch fallback | **No.** Say "keyboard only" on the itch page | Itch page | Nov 20 |
 
 ### D. Production
@@ -127,6 +150,9 @@ Two columns carry the weight: **Blocks** (what cannot start before the decision)
 | **D20** | ✅ Ship format | Web build / desktop download | **HTML5 on itch.** Maximises plays, which maximises votes | — | decided |
 | **D21** | ⬜ Repo licence + credits | MIT / none | **MIT.** Also: credit every audio sample and font | Submission | Nov 26 |
 | **D22** | ✅ Game name | sticky keys / minuscule / escapement / small print | **STICKY KEYS.** Memorable, funny, and Windows shows the player the title for us ~90 s in. Hero: *minuscule*. Boss: *the Majuscule* | — | decided |
+| **D23** | ✅ Level structure | one room per level / chains from level 09 / reserve chains for 11+ | **A room is one screen; a level is a chain of rooms. Death restarts the room, not the level. Level 09 is the first chain (3 rooms) as the boss run-up.** Chains introduced at 11 would stack a new structure on top of a new generator | Generated levels, checkpoints | done |
+| **D24** | ⬜ Enemy mechanic | none / patrolling letter / something else | **A capital glyph in a blackletter face that patrols a run of tiles. Contact kills. Being capital makes you too slow to escape it.** Specified in `ROOMS.md`; not built | Levels 08, 10, generated chunks | Nov 20 |
+| **D25** | ⬜ Ink pickups | none / ground only / ground and air | **Both kinds, and only where the route is long or a hold-caps challenge exists. `ink` is a per-room tag, never a global rule** | Long generated levels, hold-caps mechanic | Nov 20 |
 
 ### Decision log
 
@@ -136,6 +162,7 @@ Record each choice, so it is not revisited later:
 |---|---|---|---|
 | Nov 4 | D1, D4, D7, D15, D16, D19, D20 | as recommended | already built and verified |
 | Nov 4 | D22 | **STICKY KEYS** | memorable + the OS does the marketing. Characters: minuscule / Majuscule |
+| Nov 5 | D5 | **(a) Ceiling switch** | Built via `src/game/doors.js`. Uses the taller vertical reach of the capital form to trigger switches that open passages/bridges |
 | | | | |
 
 ---
@@ -169,20 +196,20 @@ One new idea per room. If a room needs two sentences to explain, split it or cut
 | # | Name | Teaches | Front | New toy | Target | Status | Cut? |
 |---|---|---|---|---|---|---|---|
 | 1 | the first line | Shift is your jump | — | — | 15 s | ✅ built | no |
-| 2 | the tight leading | tunnels force lowercase; the front exists | 105 | tunnel | 25 s | ✅ built | no |
-| 3 | the cracked line | land heavy *while* capital | 110 | cracked floor | 25 s | ✅ built | no |
-| 4 | the carriage return | climb upward under pressure; use the pause | 145 | blind jumps | 30 s | ✅ built | no |
-| 5 | the margin | everything at once, fast | 160 | — | 30 s | ✅ built | no |
-| 6 | the switch | capital reaches ceiling switches | 110 | **ceiling switch** | 30 s | ⬜ stub | no |
-| 7 | the low road | long tunnel — stay small for a long time | 125 | — | 30 s | ⬜ stub | no |
-| 8 | the widower | tunnel + cracked floor in one route | 130 | combo | 35 s | ⬜ stub | no |
-| 9 | the beam | narrow ledges: capital is too slow to land the jump | 135 | **speed matters** | 30 s | ⬜ stub | yes |
-| 10 | the return | shorter pauses: the front barely rests | 140 | tight rhythm | 35 s | ⬜ stub | no |
-| 11 | the bell | timing room, front pulses on a beat | 145 | rhythm | 30 s | ⬜ stub | yes |
-| 12 | the last line | gauntlet, everything | 165 | — | 45 s | ⬜ stub | no |
-| **B** | **MAJUSCULE** | the key itself slams down and capitalises swathes | timer | **boss** | 60 s | ⬜ stub | yes |
+| 2 | the cracked line | land heavy *while* capital | 100 | cracked floor | 25 s | ✅ built | no |
+| 3 | the carriage return | climbing under pressure, one row at a time | 145 | — | 30 s | ✅ built | no |
+| 4 | the margin | a wide gap at speed, then short steps | 160 | — | 30 s | ✅ built | no |
+| 5 | the switch | switch needs capital; a high line needs the second spring | 110 | **switch + double jump** | 35 s | ✅ built | no |
+| 6 | the ascent | vertical stamina; a hole every third step | 140 | **climb** | 35 s | ✅ built | no |
+| 7 | the widower | up one shaft, over, down the other | 50 | **two shafts** | 50 s | ✅ built (bot-skipped) | no |
+| 8 | the grotesque | a blackletter capital is on patrol and contact kills | 135 | **enemies** | 35 s | ✅ built | no |
+| 9 | the return | three rooms: pause timing, switch pressure, gauntlet | 200/150/165 | **first chained level** | 95 s | ⬜ stub | no |
+| 10 | MAJUSCULE | the key slams on a timer and capitalises swathes | timer | **boss** | 60 s | ⬜ stub | yes |
+| 11+ | generated | chains of 4–8 rooms | derived | generator | — | post-jam | — |
 
-If the schedule slips: cut 9, 11, B in that order. The game is complete at 10 rooms.
+If the schedule slips: cut 08, 09c and 10 in that order. The game is complete without them, ending on the ascent.
+
+**Noted for after submission:** the first nine rooms are turning out easier than intended, because each teaches exactly one idea. Later they may need to combine two concepts per room to hold attention up to the boss, and the boss itself may move as early as level 5. Both are content changes, not engine changes.
 
 ---
 
@@ -278,9 +305,31 @@ src/data/levels.js   EVERY room
 src/data/strings.js  ALL player-facing text
 src/core/state.js    the single mutable world object
 src/engine/          input, audio, fx, particles, camera, render, util
-src/game/            collision, player, capsfront, rooms, flow
+src/game/            collision, player, capsfront, rooms, doors, flow
 src/main.js          boot + loop
 build.mjs            → dist/index.html
 serve.mjs            → http://127.0.0.1:8080
 tools/headless.mjs   the bot that proves the game is completable
 ```
+
+---
+
+## Current state of the build (2026-11-26)
+
+Seven rooms ship. The plan above this point describes a ten-level game that no longer exists; the table below is the game.
+
+| # | room | teaches | front | verified |
+|---|---|---|---|---|
+| 1 | the first line | gap, step, cracked line, drop through | none | bot |
+| 2 | the margin | second spring, switch, bridge, 3-row ledge | 125 | bot |
+| 3 | the ascent | one-row steps with holes | 140 | bot |
+| 4 | the widower | two shafts, cracked descent floor | 50 | **hand only** |
+| 5 | the grotesque | patrols, block, chasm, no ink | 135 | bot |
+| 6 | the return | loop, breakable floor, upright bridge | 70 | **hand only** |
+| 7 | MAJUSCULE | the boss | none | **hand only** |
+
+**Systems that did not exist when this plan was written:** ink (drops, dispensers, the teleporting box, spilled ink that falls, settles and fades), enemies, the boss (tracking, telegraph, slam, bounce, penalty, phase two summon, break-up ending), the intro scene, and recorded audio.
+
+**Known gaps:** three of seven rooms have no automated cover. Rooms 04, 06 and 07 have never been played to completion by a human except the boss, which was played once and found easy — before the arena shrank and gained a third creature.
+
+**Not started:** the procedural generator, the `ink` pickup variants beyond the dispenser, and the effects pass (transform smear, paper tear, front heat, landing dust).

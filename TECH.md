@@ -53,7 +53,11 @@ Modules are plain `<script>` files that attach themselves to a single global `LC
 | `src/game/collision.js` | Tile AABB, axis separation, cracked-line breaking |
 | `src/game/player.js` | The shift state machine |
 | `src/game/capsfront.js` | The retyping |
-| `src/game/rooms.js` | Grid construction and world reset |
+| `src/game/ink.js` | The only refill. `reset` places drops (declared per room, or auto-placed along the floor), `update` collects them and tops the meter up |
+| `src/game/boss.js` | MAJUSCULE: hover, telegraph, slam, recoil, life, contact resolution, phase-two summon, break-up ending. `reset(room)` reads `boss: { word, tx, row, lives, phase2At, intro }` |
+| `src/game/ink.js` | The only refill. Places drops (declared or auto), runs dispensers, ages and settles spilled drops, collects them |
+| `src/game/enemies.js` | Patrols: `reset(room)` builds them from `enemies: [...]`; `update(dt)` walks them and resolves contact — capital bounces, lowercase dies |
+| `src/game/rooms.js` | Grid construction and world reset. `flatten(room)` stitches `sections` into one world by offsetting each by the widths before it. `levelOf`, `levelCount`, `roomInLevel`, `isLevelEnd` group rooms into levels |
 | `src/game/flow.js` | Mode machine: play, dead, win, done |
 | `src/main.js` | Boot and requestAnimationFrame loop |
 

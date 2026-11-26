@@ -31,6 +31,11 @@
 
       Render.backdrop();
       Render.world();
+      Render.intro();
+      Render.boss();
+      Render.dispensers();
+      Render.ink();
+      Render.enemies();
       Render.goal();
       Render.front();
       LC.Particles.draw(ctx);
@@ -167,9 +172,256 @@
       }
     },
 
+    /* ---- the intro ------------------------------------------------------
+       A stranger alone on the page. The word comes down on it. Played once,
+       at the top of the fight, and any key cuts it short. */
+    intro: function () {
+      var S = LC.S, T = LC.T;
+      if (S.mode !== 'intro') return;
+      var t = S.introT;
+      var word = (S.room && S.room.boss && S.room.boss.word) || T.BOSS_WORD;
+      /* world coordinates: the scene plays at the middle of the arena */
+      var cx = (S.roomW * T.TILE) / 2;
+      var groundY = 15 * T.TILE;
+
+      var squashed = t >= T.INTRO_HIT;
+      var flat = squashed ? Math.min(1, (t - T.INTRO_HIT) / 0.18) : 0;
+
+      /* the stranger, flattening where it stands */
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = T.C.ink;
+      ctx.font = 'bold 42px Georgia, serif';
+      ctx.translate(cx, groundY - 4);
+      ctx.scale(1 + flat * 0.9, 1 - flat * 0.55);
+      ctx.fillText('a', 0, 0);
+      ctx.restore();
+
+      /* the word: down, then back up */
+      var drop = 0;
+      if (t > T.INTRO_DROP) {
+        var k = Math.min(1, (t - T.INTRO_DROP) / (T.INTRO_HIT - T.INTRO_DROP));
+        drop = k * 200;
+        if (squashed) {
+          var up = Math.min(1, (t - T.INTRO_HIT) / (T.INTRO_LEN - T.INTRO_HIT));
+          drop = 200 * (1 - up);
+        }
+      }
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold ' + T.BOSS_H + 'px Georgia, serif';
+      ctx.fillStyle = T.C.front;
+      ctx.shadowColor = 'rgba(192,36,24,0.6)';
+      ctx.shadowBlur = 22;
+      ctx.fillText(word, cx, 150 + drop);
+      ctx.restore();
+
+      /* the impact flash */
+      if (squashed && t - T.INTRO_HIT < 0.14) {
+        ctx.save();
+        ctx.globalAlpha = 1 - (t - T.INTRO_HIT) / 0.14;
+        ctx.fillStyle = 'rgba(192,36,24,0.30)';
+        ctx.fillRect(0, 0, T.W, T.H);
+        ctx.restore();
+      }
+
+
+    },
+
+    /* ---- the boss ------------------------------------------------------
+       A red all-caps word, with the landing band telegraphed on the floor and
+       a life bar above it. */
+    boss: function () {
+      var S = LC.S, T = LC.T, b = S.boss;
+      if (!b) return;
+      if (S.mode === 'intro') return;   // the intro draws its own word
+      var t = performance.now();
+
+      /* the telegraph: a band on the floor where it will come down */
+      if (b.mode === 'telegraph' || b.mode === 'descend') {
+        var floorY = T.ROWS * T.TILE - T.TILE;
+        ctx.save();
+        ctx.fillStyle = 'rgba(192,36,24,' + (b.mode === 'descend' ? 0.30 : 0.16) + ')';
+        ctx.fillRect(b.targetX, b.y + b.h, b.w, Math.max(0, floorY - (b.y + b.h)));
+        ctx.restore();
+      }
+
+      /* the word, or the pieces of it once it is done */
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = T.C.front;
+      ctx.shadowColor = 'rgba(192,36,24,0.5)';
+      ctx.shadowBlur = 18 + 6 * Math.sin(t / 240);
+
+      if (b.mode === 'dying') {
+        var k = Math.min(1, b.t / T.BOSS_DEATH_HOLD);
+        ctx.font = 'bold ' + (b.h - 6) + 'px Georgia, serif';
+        for (var i = 0; i < b.word.length; i++) {
+          /* each letter falls a little further, shrinks, and fades */
+          var drift = k * (26 + i * 13);
+          var shr = 1 - k * 0.55;
+          ctx.globalAlpha = Math.max(0, 1 - k * 1.15);
+          ctx.font = 'bold ' + Math.round((b.h - 6) * shr) + 'px Georgia, serif';
+          ctx.fillText(b.word[i],
+                       b.x + (i + 0.5) * T.BOSS_CHAR_W + (i - 1.5) * k * 14,
+                       b.y + b.h / 2 + drift);
+        }
+        ctx.globalAlpha = 1;
+      } else if (b.mode === 'summon') {
+        var s2 = 1 + 0.16 * Math.sin(b.t * 18);
+        ctx.globalAlpha = 0.85 + 0.15 * Math.sin(b.t * 24);
+        ctx.shadowBlur = 34;
+        ctx.font = 'bold ' + Math.round((b.h - 6) * s2) + 'px Georgia, serif';
+        ctx.fillText(b.word, b.x + b.w / 2, b.y + b.h / 2);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.font = 'bold ' + (b.h - 6) + 'px Georgia, serif';
+        ctx.fillText(b.word, b.x + b.w / 2, b.y + b.h / 2);
+      }
+      ctx.restore();
+
+      /* the life bar */
+      if (b.mode === 'dying') return;
+      var lw = 150, lx = T.W / 2 - lw / 2, ly = 236;
+      ctx.save();
+      ctx.fillStyle = 'rgba(27,24,21,0.14)';
+      ctx.fillRect(lx - 2, ly - 2, lw + 4, 10);
+      ctx.fillStyle = T.C.front;
+      ctx.fillRect(lx, ly, lw * (b.lives / b.maxLives), 6);
+      ctx.restore();
+    },
+
+    /* ---- ink boxes -----------------------------------------------------
+       A squat box on the surface with ink visible inside it and a spout on
+       top, so it reads as a thing that makes ink rather than a drop itself. */
+    dispensers: function () {
+      var S = LC.S, T = LC.T;
+      if (!S.dispensers) return;
+      for (var i = 0; i < S.dispensers.length; i++) {
+        var b = S.dispensers[i];
+        var w = T.DISPENSER_W, h = T.DISPENSER_H;
+        var x = b.x + (T.TILE - w) / 2, y = b.y - h;
+        var ready = b.t / b.period;
+
+        ctx.save();
+        /* the body */
+        ctx.fillStyle = T.C.ink;
+        ctx.globalAlpha = 0.92;
+        ctx.fillRect(x, y, w, h);
+        /* the spout */
+        ctx.fillRect(x + w / 2 - 3, y - 5, 6, 5);
+        /* the ink level inside, filling as the next drop gathers */
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = T.C.paper || '#efe9dc';
+        ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+        ctx.fillStyle = T.C.ink;
+        var lvl = (h - 6) * (0.25 + 0.75 * ready);
+        ctx.fillRect(x + 3, y + h - 3 - lvl, w - 6, lvl);
+
+        /* the label, so the box says what it is for */
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px Georgia, serif';
+        ctx.globalAlpha = 0.62 + ready * 0.3;
+        ctx.fillText(LC.Text.dispenser, x + w / 2, y - 9);
+        ctx.textAlign = 'left';
+        ctx.restore();
+      }
+    },
+
+    /* ---- ink ----------------------------------------------------------- */
+    ink: function () {
+      var S = LC.S, T = LC.T;
+      if (!S.ink) return;
+      var t = S.time;
+      for (var i = 0; i < S.ink.length; i++) {
+        var k = S.ink[i];
+        if (k.taken) continue;
+        var y = k.y - Math.sin(t * 2.2 + k.phase * 6.28) * 3;
+        ctx.save();
+        ctx.fillStyle = T.C.ink;
+        var alpha = 0.9;
+        if (k.life !== undefined && k.life < T.INK_BLINK) {
+          alpha = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(t * 0.022));
+        }
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(k.x, y, k.r, 0, Math.PI * 2);
+        ctx.fill();
+        /* the point of the nib, so it reads as a drop rather than a dot */
+        ctx.beginPath();
+        ctx.moveTo(k.x, y - k.r * 2.1);
+        ctx.lineTo(k.x - k.r * 0.62, y - k.r * 0.35);
+        ctx.lineTo(k.x + k.r * 0.62, y - k.r * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    },
+
+    /* ---- context bridge for the screen layer --------------------------- */
+    screenCtx: function (what) {
+      if (what === 'save') ctx.save();
+      else if (what === 'left') { ctx.textAlign = 'left'; ctx.restore(); }
+    },
+
+    /* ---- patrols ------------------------------------------------------- */
+    enemies: function () {
+      var S = LC.S, T = LC.T;
+      if (!S.enemies) return;
+      for (var i = 0; i < S.enemies.length; i++) {
+        var e = S.enemies[i];
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.font = 'bold ' + Math.round(e.h * 0.95) +
+          'px "Old English Text MT", "UnifrakturMaguntia", Georgia, serif';
+        ctx.fillStyle = T.C.ink;
+        ctx.shadowColor = 'rgba(192,36,24,0.55)';
+        ctx.shadowBlur = 12;
+        ctx.fillText(e.glyph, e.x + e.w / 2, e.y + e.h);
+        ctx.restore();
+      }
+    },
+
+    /* ---- the dots: the way on, inside a level ---------------------------
+       A room in the middle of a level has no margin to reach, so it marks its
+       end with three dots sitting on the surface. They lift and brighten as
+       the player closes on them, which reads as "jump onto these". */
+    dots: function (g) {
+      var T = LC.T, S = LC.S, p = S.p;
+      var t = performance.now();
+      var cx = g.x + g.w / 2;
+      var cy = g.y + g.h - 22;
+      var pulse = 0.5 + 0.5 * Math.sin(t / 300);
+      var near = p ? Math.max(0, 1 - Math.abs((p.x + T.P_W / 2) - cx) / 220) : 0;
+
+      ctx.save();
+      ctx.fillStyle = T.C.goal;
+      for (var i = -1; i <= 1; i++) {
+        ctx.globalAlpha = 0.38 + pulse * 0.34 + near * 0.22;
+        ctx.beginPath();
+        ctx.arc(cx + i * 19, cy - near * 5 - pulse * 2 * (i === 0 ? 1 : 0.6),
+                4.2 + near * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+
     /* ---- the margin ---------------------------------------------------- */
     goal: function () {
       var T = LC.T;
+      /* inside a level there is nothing to reach yet: the room simply ends.
+         Only the last room of a level shows the margin. */
+      if (!LC.S.room || !LC.S.room.goal) return;
+      if (LC.S.room.noMargin) return;
+      if (!LC.Rooms.isLevelEnd(LC.S.roomIndex)) {
+        Render.dots(LC.Rooms.goalRect());
+        return;
+      }
       var g = LC.Rooms.goalRect();
       var pulse = 0.5 + 0.5 * Math.sin(performance.now() / 380);
 
@@ -232,6 +484,7 @@
     /* ---- the player ---------------------------------------------------- */
     player: function () {
       var S = LC.S, T = LC.T, p = S.p;
+      if (S.mode === 'intro') return;
       var h = LC.Player.height();
       var cx = p.x + T.P_W / 2;
       var feet = p.y + h;
@@ -289,6 +542,14 @@
       ctx.fillStyle = 'rgba(27,24,21,0.12)';
       ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
 
+      /* the lost capacity sits at the end of the track as a hatched stub */
+      var cap = p ? (p.meterMax || T.METER_MAX) : T.METER_MAX;
+      var capW = mw * (cap / T.METER_MAX);
+      if (cap < T.METER_MAX) {
+        ctx.fillStyle = 'rgba(192,36,24,0.20)';
+        ctx.fillRect(mx + capW, my, mw - capW, mh);
+      }
+
       var frac = p ? p.meter / T.METER_MAX : 1;
       ctx.fillStyle = frac > 0.55 ? '#1c5fd8' : (frac > 0.25 ? '#c98a1a' : '#c02418');
       ctx.fillRect(mx, my, mw * frac, mh);
@@ -304,7 +565,11 @@
       ctx.textAlign = 'right';
       ctx.font = '12px Georgia, serif';
       ctx.fillStyle = 'rgba(27,24,21,0.55)';
-      ctx.fillText((S.roomIndex + 1) + ' / ' + LC.Rooms.count(), T.W - 26, my + 13);
+      var lv = LC.Rooms.levelOf(S.roomIndex);
+      var lvTotal = LC.Rooms.levelCount();
+      var ri = LC.Rooms.roomInLevel(S.roomIndex);
+      var where = ri.of > 1 ? '  ·  room ' + ri.n + ' / ' + ri.of : '';
+      ctx.fillText('level ' + lv + ' / ' + lvTotal + where, T.W - 26, my + 13);
       if (S.f) ctx.fillText(LC.Text.hudSpeed + Math.round(S.f.speed), T.W - 26, my + 31);
       ctx.textAlign = 'left';
 
@@ -333,6 +598,16 @@
           ctx.fillStyle = 'rgba(27,24,21,0.38)';
           ctx.fillText(LC.Text.tutorial3, T.W / 2, 142);
         }
+        ctx.globalAlpha = 1;
+      }
+
+      /* a room's hint stays on screen for as long as the player is in it */
+      if (S.mode === 'play' && S.room && S.room.hint) {
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = T.C.ink;
+        ctx.font = 'italic 15px Georgia, serif';
+        /* the first room also carries the tutorial block, so its hint sits below it */
+      ctx.fillText(S.room.hint, T.W / 2, S.roomIndex === 0 ? 184 : 104);
         ctx.globalAlpha = 1;
       }
 
@@ -370,6 +645,16 @@
         ctx.font = '15px Georgia, serif';
         ctx.fillStyle = 'rgba(242,236,224,0.6)';
         ctx.fillText(LC.Text.endPrompt, T.W / 2, T.H / 2 + 64);
+      }
+
+      /* the controls, on screen at all times */
+      if (S.mode !== 'done') {
+        ctx.globalAlpha = 0.40;
+        ctx.fillStyle = T.C.ink;
+        ctx.font = '12px Georgia, serif';
+        ctx.fillText(LC.Text.legend1, T.W / 2, T.H - 30);
+        ctx.fillText(LC.Text.legend2, T.W / 2, T.H - 13);
+        ctx.globalAlpha = 1;
       }
 
       ctx.restore();

@@ -17,6 +17,12 @@
 
     cam: { x: 0, y: 0 },
     doors: [],            // switches and the terrain they change
+    enemies: [],          // patrols for the current room
+    ink: [],              // drops that refill the meter
+    dispensers: [],       // boxes that spit a drop every few seconds
+    boss: null,           // the Majuscule, in its own room
+    introT: 0,            // the squash played before a boss room
+    introSkip: false,
     particles: [],
     shakeT: 0,
     shakeMag: 0,

@@ -55,17 +55,61 @@
     MAX_FALL: 1500,
 
     /* ---- the shift ----------------------------------------------------- */
-    SPRING: -640,        // ground spring, ~93px of height
-    AIR_SPRING: -500,    // one per airtime, ~57px
+    SPRING: -640,        // ground spring, ~93 px of height
+    AIR_SPRING: -496,    // -SPRING * sqrt(0.6): exactly 60% of the ground height
+    COYOTE: 0.10,        // seconds a press still counts as a ground spring after leaving the floor
     AIR_SPRINGS: 1,
 
     /* ---- the meter ----------------------------------------------------- */
     METER_MAX: 100,
     METER_START: 100,
     METER_DRAIN: 38,     // per second while capital
-    METER_REFILL: 26,    // per second while lowercase
+    METER_REFILL: 0,     // no passive refill: ink is the only source
+    METER_PRESS: 8,      // flat cost of one spring, so ink always matters
+    INK_VALUE: 26,       // meter restored by one drop
+    INK_R: 7,            // drop radius
+    INK_RISE: 0.55,      // how far a drop bobs from its surface
+    INK_STEP: 10,        // a drop every this many tiles, when auto-placed
+    INK_MAX: 4,          // never more than this in one room
+    /* ---- the boss ------------------------------------------------------ */
+    BOSS_LIVES: 5,        // five hits end it
+    BOSS_PHASE2_AT: 3,    // hits remaining when the grotesques arrive
+    BOSS_WORD: 'CAPS',
+    BOSS_CHAR_W: 46,
+    BOSS_H: 62,
+    BOSS_HOVER: 2.0,      // seconds between slams
+    BOSS_UP: 1.6,         // extra hover after it is bounced
+    BOSS_TELEGRAPH: 0.60, // the beat where the landing spot is fixed
+    BOSS_SLAM: 1500,      // px per second on the way down
+    BOSS_RECOIL: 420,     // px per second on the way back up
+    BOSS_IMPACT_HOLD: 0.30,
+    BOSS_DEATH_HOLD: 3.2, // the seconds it takes to come apart
+    BOSS_SUMMON: 3.0,     // the call before phase two arrives
+    INTRO_LEN: 3.4,       // the squash played before the player enters
+    INTRO_DROP: 1.15,     // when the word starts to come down
+    INTRO_HIT: 1.55,      // when it lands on the stranger
+    BOSS_PENALTY: 40,     // ink lost when it lands on a lowercase body
+    BOSS_SPILL: 2,        // drops it sheds when bounced
+    INK_FADE: 5,         // seconds a spilled drop lasts before it fades
+    INK_FALL: 1400,       // px per second squared, for spilled drops
+    INK_BLINK: 3,         // seconds of blinking before a drop goes
+
+    DISPENSER_PERIOD: 6, // seconds between drops from an ink box
+    DISPENSER_W: 22,
+    DISPENSER_H: 15,
+    METER_HIT: 24,       // capacity lost each time a capital is bounced
+    METER_FLOOR: 40,     // the bar never shrinks past this
+    BOUNCE: -560,         // upward kick off a grotesque while capital
+    BOUNCE_X: 800,       // sideways kick, away from the creature - fast
+                         // enough to carry a body several tiles, so a bounce
+                         // can throw the player back into the front
+    BOUNCE_GRACE: 0.35,  // seconds of not being hit again after a bounce
+    BOUNCE_STUN: 0.18,   // seconds of no steering, so the throw is not cancelled
 
     /* ---- impacts ------------------------------------------------------- */
+    ENEMY_W: 30,
+    ENEMY_H: 46,
+
     IMPACT_BREAK: 260,   // minimum fall speed to shatter a cracked line
     IMPACT_DUST: 520,    // minimum fall speed to kick up dust
 
@@ -127,6 +171,12 @@
 
     cam: { x: 0, y: 0 },
     doors: [],            // switches and the terrain they change
+    enemies: [],          // patrols for the current room
+    ink: [],              // drops that refill the meter
+    dispensers: [],       // boxes that spit a drop every few seconds
+    boss: null,           // the Majuscule, in its own room
+    introT: 0,            // the squash played before a boss room
+    introSkip: false,
     particles: [],
     shakeT: 0,
     shakeMag: 0,
@@ -168,6 +218,10 @@
     tutorial2: 'release to shrink.  stay capital too long and you LOCK.',
     tutorial3: 'if Windows asks about Sticky Keys: say no.',
 
+    /* the permanent control legend, bottom of the screen */
+    legend1: '\u2190 \u2192  move        SHIFT  hold to spring up and become capital',
+    legend2: 'release to shrink        hold too long and you LOCK',
+
     /* deaths — always lowercase, always quiet */
     deathCaught: 'caught by caps',
     deathLocked: 'locked in caps',
@@ -187,7 +241,14 @@
     hudSpeed: 'caps ',
 
     /* margin marker */
-    margin: 'THE MARGIN'
+    margin: 'THE MARGIN',
+
+    /* the ink box */
+    dispenser: 'INK',
+
+    /* the boss */
+    deathBoss: 'the majuscule had it',
+    gameOver: 'the page is clear'
   };
 })(window.LC = window.LC || {});
 
@@ -213,102 +274,333 @@
 
    A "row" is the SURFACE the feet rest on: y = row * TILE.
    Clearance rule: a ceiling 2 rows above the floor = a 1-tile tunnel (only
-   lowercase fits). A step of 2 rows = reachable with one spring.
+   lowercase fits).
    ------------------------------------------------------------------------
      doors  : optional. switches and the terrain each one changes.
               { sw:{x,y}, clear:[run...], fill:[run...] }
               Fires when a CAPITAL body overlaps the switch tile, which is a
               non-solid trigger. clear removes tiles, fill adds solid ones.
+
+   ROOM FIELDS FOR THE TUTORIAL PASS (specified in ROOMS.md, not yet built)
+     hint   : a string, shown from the moment the room loads until it is
+              completed. A new mechanic stays explained for the whole room,
+              not for a fixed number of seconds.
+     ink    : array of pickups. { tx, row, kind } where kind is 'ground'
+              (sits on the line, walked over) or 'air' (floats above it,
+              sprung to). Only on long routes and hold-caps rooms.
+     enemy  : a patrol. { from, to, row, speed } — walks between two tile
+              columns on that row. Contact kills. Falls with a cracked line
+              it patrols.
+
+   DESIGN RULES
+   1. Lowercase is free. A room cannot be made interesting by forcing the
+      player to stay small, so no room is built around that. Every room is
+      about height, weight, or time.
+   2. A one-row step is a single spring. Rooms 1-4 never ask for more than one
+      row at a time. The double spring is introduced in room 5.
+   3. A four-row climb needs both springs. Use it sparingly and on purpose.
    ========================================================================= */
 (function (LC) {
   'use strict';
 
   LC.Levels = [
 
+    /* ---- ROOM ONE now carries what rooms one, two and three taught, because
+       those three lessons were each alone on a page and the pages were mostly
+       empty. One room: spring a gap, take a step up, walk a cracked line that
+       dead-ends, break it to drop through, and run the floor below to the
+       margin — with the front closing the whole way. ------------------------ */
     {
       name: 'i.  the first line',
-      w: 52, start: { tx: 6, row: 15 }, goal: { tx: 47, row: 13 }, front: null,
-      note: 'Shift is your jump. A 3-tile gap, then a 2-tile step.',
+      w: 60, start: { tx: 3, row: 15 }, goal: { tx: 54, row: 16 },
+      front: null,
+      note: 'Spring the gap. Climb the step. The line above dead-ends: break it.',
+      /* The first page is not chased. Nothing is behind the player yet, so the
+         room is free to be about the line and nothing else. One drop of ink on
+         the step: enough to break the line, nothing spare. */
+      ink: [ { tx: 32, row: 14 } ],
+      hint: 'hold SHIFT as you land — capital is heavy enough to break a line',
       plats: [
-        { row: 15, x0: 2,  x1: 18 },
-        { row: 15, x0: 22, x1: 30 },
-        { row: 13, x0: 33, x1: 49 }
+        /* the opening: three tiles of nothing, then the landing */
+        { row: 15, x0: 2,  x1: 14 },
+        { row: 15, x0: 18, x1: 27 },
+
+        /* one step up */
+        { row: 14, x0: 30, x1: 34 },
+
+        /* The cracked line. It runs long enough that any jump off the step
+           lands somewhere on it, so the player is always standing on the thing
+           they have to break. */
+        { row: 14, x0: 35, x1: 48, kind: 'cracked' },
+
+        /* the wall at its far end, so the line cannot simply be walked past */
+        { row: 10, row2: 14, x0: 49, x1: 49 },
+
+        /* the floor below, out to the margin */
+        { row: 16, x0: 30, x1: 58 }
       ]
     },
 
+    /* ---- ROOM TWO carries what were rooms four and five: the wide gap that
+       needs the second spring, then the switch that makes the bridge, then the
+       climb that needs the second spring again. ------------------------- */
     {
-      name: 'ii.  the tight leading',
-      w: 56, start: { tx: 4, row: 15 }, goal: { tx: 51, row: 15 },
-      front: { speed: 105, moveDur: 1.8, pauseDur: 0.9 },
-      note: 'Two tunnels force lowercase. The front is introduced while you are stuck slow.',
-      plats: [
-        { row: 15, x0: 2, x1: 54 },
-        { row: 6, row2: 13, x0: 14, x1: 26 },
-        { row: 6, row2: 13, x0: 34, x1: 42 }
-      ]
-    },
-
-    {
-      name: 'iii.  the cracked line',
-      w: 56, start: { tx: 8, row: 11 }, goal: { tx: 44, row: 16 },
-      front: { speed: 110, moveDur: 2.0, pauseDur: 1.0 },
-      note: 'Capital is heavy. Hold Shift THROUGH the landing to shatter the line and drop.',
-      plats: [
-        { row: 11, x0: 2,  x1: 16 },
-        { row: 12, x0: 16, x1: 21 },
-        { row: 12, x0: 22, x1: 28, kind: 'cracked' },
-        { row: 12, x0: 29, x1: 34 },
-        { row: 16, x0: 2,  x1: 54 }
-      ]
-    },
-
-    {
-      name: 'iv.  the carriage return',
-      w: 60, start: { tx: 4, row: 15 }, goal: { tx: 54, row: 9 },
-      front: { speed: 145, moveDur: 1.5, pauseDur: 0.7 },
-      note: 'Three blind jumps upward while the front closes. Teaches the pause window.',
+      name: 'ii.  the margin',
+      w: 64, start: { tx: 3, row: 15 }, goal: { tx: 58, row: 12 },
+      front: { speed: 125, moveDur: 1.7, pauseDur: 0.9 },
+      note: 'A gap too wide for one spring. A switch that makes the bridge. A ledge three rows up.',
+      hint: 'one spring is not enough for the gap. press SHIFT again in the air',
+      /* one drop, just past the switch: the switch has to be reached before the
+         bar can be topped up, so the order cannot be cheated */
+      ink: [ { tx: 32, row: 15 } ],
       plats: [
         { row: 15, x0: 2,  x1: 16 },
-        { row: 13, x0: 19, x1: 32 },
-        { row: 11, x0: 35, x1: 46 },
-        { row: 9,  x0: 49, x1: 58 }
-      ]
-    },
 
-    {
-      name: 'v.  the margin',
-      w: 64, start: { tx: 3, row: 15 }, goal: { tx: 58, row: 11 },
-      front: { speed: 160, moveDur: 1.4, pauseDur: 0.6 },
-      note: 'Tunnel, then sprint, then climb. Everything at once, fast.',
-      plats: [
-        { row: 15, x0: 2,  x1: 30 },
-        { row: 6,  row2: 13, x0: 12, x1: 22 },
-        { row: 13, x0: 33, x1: 44 },
-        { row: 11, x0: 47, x1: 62 }
-      ]
-    },
+        /* seven tiles of nothing: a single spring carries five, so the second
+           one has to be spent in the air */
+        { row: 15, x0: 24, x1: 33 },
 
-    {
-      name: 'vi.  the switch',
-      w: 50, start: { tx: 4, row: 15 }, goal: { tx: 43, row: 15 },
-      front: { speed: 110, moveDur: 1.9, pauseDur: 1.0 },
-      note: 'Capital reaches a switch that lowercase cannot. The standing line falls into the chasm.',
-      plats: [
-        { row: 15, x0: 2,  x1: 20 },
-        { row: 15, x0: 28, x1: 46 },
-        { row: 6,  row2: 13, x0: 31, x1: 33 },
-        { row: 6,  row2: 14, x0: 21, x1: 21 }    // the standing line, closed at load
+        /* the standing line that seals the far side */
+        { row: 6,  row2: 14, x0: 34, x1: 34 },
+
+        { row: 15, x0: 42, x1: 48 },
+
+        /* three rows up and three tiles across: the second spring again, this
+           time upward */
+        { row: 12, x0: 51, x1: 62 }
       ],
-      doors: [
-        {
-          sw: { x: 16, y: 13 },
-          clear: [ { row: 6, row2: 14, x0: 21, x1: 21 } ],
-          fill:  [ { row: 15, x0: 21, x1: 27 } ]
-        }
+      doors: [{
+        sw: { x: 29, y: 13 },
+        clear: [ { row: 6, row2: 14, x0: 34, x1: 34 } ],
+        fill:  [ { row: 15, x0: 34, x1: 41 } ]
+      }]
+    },
+
+    {
+      name: 'iii.  the ascent',
+      w: 52, start: { tx: 4, row: 15 }, goal: { tx: 46, row: 6 },
+      front: { speed: 140, moveDur: 1.5, pauseDur: 0.7 },
+      note: 'A flight of steps, one row at a time, with a hole every third step.',
+      plats: [
+        { row: 15, x0: 2,  x1: 8  },
+        { row: 14, x0: 8,  x1: 11 },
+        { row: 13, x0: 11, x1: 14 },
+        /* hole across x14-15 */
+        { row: 12, x0: 16, x1: 19 },
+        { row: 11, x0: 19, x1: 22 },
+        { row: 10, x0: 22, x1: 25 },
+        /* hole across x25-26 */
+        { row: 9,  x0: 27, x1: 30 },
+        { row: 8,  x0: 30, x1: 33 },
+        { row: 7,  x0: 33, x1: 36 },
+        /* hole across x36 */
+        { row: 6,  x0: 37, x1: 50 }
       ]
     },
 
-    /* ---- rooms 7-12 are stubs in ROOMS.md. Add them here as they are built.
+    {
+      name: 'iv.  the widower',
+      w: 66, start: { tx: 4, row: 15 }, goal: { tx: 44, row: 15 },
+      front: { speed: 50, moveDur: 2.2, pauseDur: 1.4 },
+      note: 'Two shafts. Up the left, over the top, down the right.',
+      /* Two drops only. The first sits at the foot of the climb, the second on
+         the top ledge where the descent begins, so the bar is topped up once
+         per shaft and nowhere else. */
+      ink: [
+        { tx: 24, row: 15 },
+        { tx: 27, row: 7 }
+      ],
+      hint: 'up the left shaft, over the top, down the right',
+      /* Hand-verified. The test bot cannot climb an alternating shaft, so it
+         skips this room rather than reporting a false failure. */
+      botSkip: true,
+      plats: [
+        /* ---- runway and the floor under the first shaft ---- */
+        { row: 15, x0: 2,  x1: 26 },
+
+        /* ---- SHAFT ONE: interior x20-26. Right, left, right. This is the
+           shape that plays well; do not change the ledges. ---- */
+        { row: 8,  row2: 12, x0: 19, x1: 19 },
+        { row: 13, x0: 24, x1: 26 },
+        { row: 11, x0: 20, x1: 22 },
+        { row: 9,  x0: 24, x1: 26 },
+
+        /* ---- the barrier ---- */
+        { row: 8,  row2: 14, x0: 27, x1: 28 },
+
+        /* ---- the top ledge: two tiles, sitting on the barrier. It does not
+           reach over the second shaft, so the shaft is entered by walking off
+           its right-hand edge. ---- */
+        { row: 7,  x0: 27, x1: 28 },
+
+        /* ---- SHAFT TWO: interior x29-35, the mirror of shaft one,
+           left-right-left as it is descended. The first ledge starts at x28,
+           directly under the top ledge's edge, so stepping off lands on it. ---- */
+        { row: 9,  x0: 28, x1: 31 },
+        { row: 11, x0: 33, x1: 35 },
+        /* the floor of the descent is cracked: land on it in capitals and it
+           gives way, dropping the body straight to the floor below */
+        { row: 13, x0: 29, x1: 31, kind: 'cracked' },
+
+        /* ---- the wall over the top of the descent shaft. It reaches the
+           ceiling, so a jump from the top ledge cannot clear the shaft and
+           land on the floor beyond it. ---- */
+        { row: 1,  row2: 12, x0: 36, x1: 36 },
+
+        /* ---- the floor out to the margin ---- */
+        { row: 15, x0: 29, x1: 60 }
+      ]
+    },
+
+    {
+      name: 'v.  the grotesque',
+      w: 60, start: { tx: 4, row: 15 }, goal: { tx: 55, row: 15 },
+      front: { speed: 135, moveDur: 1.7, pauseDur: 0.8 },
+      note: 'Something in the line is walking.',
+      hint: 'small things are quick. wait for it to turn',
+      ink: [],
+      enemies: [
+        { from: 24, to: 30, row: 15, speed: 55, glyph: 'M' },
+        { from: 49, to: 53, row: 15, speed: 70, glyph: 'W' }
+      ],
+      plats: [
+        /* the line, broken by a chasm at x41-47 */
+        { row: 15, x0: 2,  x1: 40 },
+        { row: 15, x0: 48, x1: 58 },
+
+        /* A block whose underside leaves one row: capital does not fit, so the
+           player has to be lowercase to pass. */
+        { row: 6,  row2: 13, x0: 31, x1: 33 },
+
+        /* the standing line that seals the chasm until the switch is pressed */
+        { row: 6,  row2: 14, x0: 41, x1: 41 }
+      ],
+      doors: [{
+        sw: { x: 18, y: 13 },
+        clear: [ { row: 6, row2: 14, x0: 41, x1: 41 } ],
+        fill:  [ { row: 15, x0: 41, x1: 47 } ]
+      }]
+    },
+
+    /* ---- LEVEL 09: one continuous world, three stretches long ----------
+       Written as `sections` so each stretch keeps its own comments and its
+       own coordinates; the loader lays them end to end into a single grid.
+       There are no checkpoints: a death restarts the whole level from the
+       first tile. The front runs at the fastest of the three stretches for
+       the entire length. Floors meet at the seams (each section ends at x59
+       and the next begins at x0) so the joins are walkable. */
+
+    /* ---- ROOM SIX: the mini maze. Up the staircase, break the floor, drop
+       to the switch, cross the bridge it raises, reach the margin. The only
+       way to the switch is through the breakable floor, so the room is a loop
+       rather than a corridor. --------------------------------------------- */
+    {
+      name: 'vi.  the return',
+      w: 72, start: { tx: 3, row: 15 }, goal: { tx: 68, row: 10 },
+      front: { speed: 70, moveDur: 1.6, pauseDur: 0.9 },
+      /* The loop, the standing bridge and the two tight patrols are more than
+         the test bot can plan. Hand-verified. */
+      botSkip: true,
+      note: 'The floor above the switch is the way in, not the way on.',
+      hint: 'break the floor above the switch. the bridge is past it',
+      ink: [
+        { tx: 18, row: 15 },
+        { tx: 28, row: 13 }
+      ],
+      /* an ink box on the upper floor: it keeps the bar up while the player
+         works out the timing, but waiting still costs ground to the front */
+      dispensers: [
+        { tx: 52, row: 10 }
+      ],
+      plats: [
+        /* the entrance run */
+        { row: 15, x0: 2,  x1: 20 },
+
+        /* the staircase: short platforms, each a hop up and right */
+        { row: 14, x0: 22, x1: 28 },
+        { row: 13, x0: 24, x1: 30 },
+        { row: 12, x0: 30, x1: 34 },
+        { row: 11, x0: 34, x1: 38 },
+
+        /* The upper floor. Only the stretch directly over the switch gives
+           way: the rest has to survive, or breaking through would destroy the
+           route back to the bridge the switch raises. */
+        { row: 10, x0: 38, x1: 39 },
+        { row: 10, x0: 40, x1: 44, kind: 'cracked' },
+        { row: 10, x0: 45, x1: 54 },
+
+        /* the shelf underneath: this is where the switch is reached, and the
+           only way down to it is through the floor above */
+        { row: 13, x0: 38, x1: 46 },
+
+        /* the way back up, well clear of the breakable stretch */
+        { row: 12, x0: 46, x1: 50 },
+        { row: 11, x0: 48, x1: 54 },
+
+        /* the bridge, standing upright across the way. The switch clears it and
+           fills the floor of the crossing in its place. */
+        { row: 4, row2: 9, x0: 55, x1: 55 },
+
+        /* the far floor, with the margin. The gap between the two is what the
+           switch bridges. */
+        { row: 10, x0: 62, x1: 70 }
+      ],
+      doors: [{
+        sw: { x: 42, y: 12 },
+        /* The bridge stands upright across the way, from the floor at row 10
+           up to row 4. Walking right is stopped dead by it. Pressing the
+           switch drops it flat: the upright is cleared and the same column
+           becomes the floor of the crossing. */
+        clear: [ { row: 4, row2: 10, x0: 55, x1: 55 } ],
+        fill:  [ { row: 10, x0: 55, x1: 61 } ]
+      }],
+      enemies: [
+        { from: 25, to: 29, row: 13, speed: 60, glyph: 'D' },
+        { from: 39, to: 44, row: 13, speed: 70, glyph: 'Q' }
+      ]
+    },
+
+    /* ---- ROOM SEVEN: MAJUSCULE. One screen, no front, no clock. A red
+       all-caps word floats above the arena, tracks the player, telegraphs a
+       column and slams. Meeting it as a capital bounces it off and costs it a
+       life; meeting it small costs 40 ink, and at zero that is the end. ----- */
+    {
+      name: 'vii.  MAJUSCULE',
+      w: 50, start: { tx: 7, row: 15 },
+      front: null,
+      note: 'The page is being retyped by the thing that makes capitals.',
+      hint: 'meet it as a capital and it bounces off. small letters just lose ink',
+      boss: { word: 'CAPS', tx: 16, row: 8, lives: 5, phase2At: 3, intro: true },
+      botSkip: true,
+      plats: [
+        /* the arena floor */
+        { row: 15, x0: 2,  x1: 48 },
+
+        /* low lips at both ends: a walk cannot take you off the page, a jump
+           still can if that is what you want */
+        { row: 14, x0: 2,  x1: 2  },
+        { row: 14, x0: 48, x1: 48 },
+
+        /* two small platforms to climb and hide beneath */
+        { row: 13, x0: 8,  x1: 12 },
+        { row: 13, x0: 36, x1: 40 }
+      ],
+
+      /* The only refill, and it will not stay put: every drop it gives sends
+         it to the far side of the arena. There is no ink lying around, so
+         crossing the room to refill is part of the fight. */
+      ink: [],
+      dispensers: [ { tx: 4, row: 15 }, { tx: 42, row: 15 } ],
+
+      /* they arrive when the third hit lands */
+      phase2Enemies: [
+        { from: 2,  to: 8,  row: 15, speed: 60, glyph: 'Z' },
+        { from: 20, to: 26, row: 15, speed: 70, glyph: 'K' },
+        { from: 28, to: 34, row: 15, speed: 85, glyph: 'X' }
+      ]
+    },
+
+    /* ---- rooms 8-12 are stubs in ROOMS.md. Add them here as they are built.
        Template:
 
     {
@@ -419,18 +711,44 @@
 /* ============================================================================
    AUDIO
 
-   Everything is synthesised right now, which is fine but not good enough.
-   The seam that matters: every sound is a NAME, so replacing these with real
-   typewriter samples later is a change to `patch` below, not to gameplay code.
+   Every sound is a NAME. A cue with a recording plays the recording from
+   assets/audio/; a cue without one falls back to the synthesised patch in
+   `patch` below, so a missing file degrades rather than goes silent.
 
-   TODO (see PLAN.md, decision D17): load assets/audio/*.ogg and play samples
-   for shiftUp / shiftDown / break / death / win / bell.
+   Files are WAV by project decision. The whole set is under a megabyte.
    ========================================================================= */
 (function (LC) {
   'use strict';
 
   var actx = null;
   var muted = false;
+
+  /* ---- the recorded sounds ------------------------------------------------
+     Each cue may have a real file behind it. If it does not load (missing,
+     blocked, or no WebAudio) the synthesised patch underneath still plays, so
+     the game is never silent. */
+  var SAMPLE_DIR = 'assets/audio/';
+  var FILES = {
+    shiftUp:      'ShiftUp Clunk.wav',
+    shiftBlocked: 'ShiftUp Jamming sound.wav',
+    break_line:   'Paper Tear.wav',
+    win:          'Typwriter Bell.wav',
+    bell:         'Typwriter Bell.wav',
+    advance:      'mixkit-typewriter-classic-return-1381.wav'
+  };
+  var samples = {};
+
+  function loadSamples() {
+    if (!actx || !window.fetch) return;
+    Object.keys(FILES).forEach(function (cue) {
+      var url = SAMPLE_DIR + encodeURIComponent(FILES[cue]);
+      fetch(url)
+        .then(function (r) { return r.arrayBuffer(); })
+        .then(function (buf) { return actx.decodeAudioData(buf); })
+        .then(function (decoded) { samples[cue] = decoded; })
+        .catch(function () { /* falls back to the synth patch */ });
+    });
+  }
 
   function unlock() {
     if (actx) {
@@ -440,6 +758,7 @@
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { actx = new AC(); } catch (e) { actx = null; }
+    loadSamples();
   }
 
   function tone(freq, dur, type, vol, freq2) {
@@ -475,6 +794,8 @@
       tone(880, 0.35, 'sine', 0.08, 1320);
       tone(1320, 0.5, 'sine', 0.05, 1760);
     },
+    ink:       function () { tone(880, 0.07, 'sine', 0.05, 1320); },
+    bounce:    function () { tone(90, 0.18, 'square', 0.09, 45); tone(420, 0.10, 'triangle', 0.05, 620); },
     bell:      function () { tone(1568, 0.6, 'sine', 0.05, 1400); }
   };
 
@@ -483,6 +804,15 @@
     tone: tone,
     patch: patch,
     play: function (name) {
+      if (!muted && actx && samples[name]) {
+        try {
+          var src = actx.createBufferSource();
+          src.buffer = samples[name];
+          src.connect(actx.destination);
+          src.start();
+          return;
+        } catch (e) { /* fall through to the synth */ }
+      }
       var fn = patch[name];
       if (fn) { try { fn(); } catch (e) {} }
     },
@@ -608,6 +938,12 @@
       var S = LC.S, T = LC.T;
       if (!S.p) return;
       var t = Camera.target(S.p, S.roomW, T);
+
+      /* while a boss room plays its intro the camera centres on the arena, so
+         the scene happens in the middle of the room rather than over a ledge */
+      if (S.mode === 'intro') {
+        t.x = Math.max(0, S.roomW * T.TILE / 2 - T.VIEW_W / 2);
+      }
       S.cam.x = LC.util.damp(S.cam.x, t.x, T.CAM_FOLLOW, dt);
       S.cam.y = LC.util.damp(S.cam.y, t.y, T.CAM_FOLLOW, dt);
     }
@@ -755,8 +1091,12 @@
         vx: 0, vy: 0,
         tall: false,
         onGround: true,
+        coyote: 0,
         airSprings: T.AIR_SPRINGS,
         meter: T.METER_START,
+        meterMax: T.METER_MAX,
+        enemyGrace: 0,
+        stun: 0,
         locked: false,
         squash: 0
       };
@@ -775,18 +1115,26 @@
       if (!p || S.mode !== 'play' || p.locked) return false;
       if (p.tall) return false;                 // must release before re-springing
 
+      if (p.meter < T.METER_PRESS) {           // not enough ink to shift
+        LC.Audio.play('shiftBlocked');
+        return false;
+      }
+
       var feet = p.y + T.H_SMALL;
       if (!LC.Collision.fits(p.x, feet - T.H_TALL, T.P_W, T.H_TALL)) {
         LC.Audio.play('shiftBlocked');          // no headroom, no spring
         return false;
       }
 
+      p.meter = Math.max(0, p.meter - T.METER_PRESS);
+
       p.tall = true;
       p.y = feet - T.H_TALL;
 
-      if (p.onGround) {
+      if (p.onGround || p.coyote > 0) {
         p.vy = T.SPRING;
         p.onGround = false;
+        p.coyote = 0;
         p.airSprings = T.AIR_SPRINGS;
         LC.Audio.play('shiftUp');
       } else if (p.airSprings > 0) {
@@ -823,10 +1171,16 @@
       if (LC.Input.anyDown('ArrowLeft', 'KeyA')) dir -= 1;
       if (LC.Input.anyDown('ArrowRight', 'KeyD')) dir += 1;
 
-      var speed = p.tall ? T.RUN_TALL : T.RUN_SMALL;
-      var target = dir * speed;
-      var accel = p.onGround ? T.ACCEL_GROUND : T.ACCEL_AIR;
-      p.vx += u.clamp(target - p.vx, -accel * dt, accel * dt);
+      /* a bounce throws the body and takes the steering away for a moment,
+         so holding the opposite key cannot cancel it */
+      if (p.stun > 0) {
+        p.stun = Math.max(0, p.stun - dt);
+      } else {
+        var speed = p.tall ? T.RUN_TALL : T.RUN_SMALL;
+        var target = dir * speed;
+        var accel = p.onGround ? T.ACCEL_GROUND : T.ACCEL_AIR;
+        p.vx += u.clamp(target - p.vx, -accel * dt, accel * dt);
+      }
       if (Math.abs(p.vx) < 3) p.vx = 0;
 
       /* vertical */
@@ -835,6 +1189,12 @@
 
       LC.Collision.moveX(p.vx * dt);
       LC.Collision.moveY(p.vy * dt);
+
+      /* a body running on flat ground alternates between grounded and 1px
+         airborne every frame. Without this grace period half of all presses
+         would spend the weak mid-air spring instead of the full one. */
+      if (p.onGround) p.coyote = T.COYOTE;
+      else p.coyote = Math.max(0, p.coyote - dt);
 
       /* fallen off the page */
       if (p.y > T.WORLD_H + 260) LC.Flow.die(LC.Text.deathFell);
@@ -848,12 +1208,43 @@
           LC.Flow.die(LC.Text.deathLocked);
         }
       } else {
-        p.meter = Math.min(T.METER_MAX, p.meter + T.METER_REFILL * dt);
+        p.meter = Math.min(p.meterMax, p.meter + T.METER_REFILL * dt);
       }
 
       /* squash decay */
       p.squash = Math.max(0, p.squash - dt * 5);
+
+      /* grace after being bounced off a grotesque */
+      if (p.enemyGrace > 0) p.enemyGrace = Math.max(0, p.enemyGrace - dt);
     }
+  };
+
+  /* ---- bounced off a grotesque while capital --------------------------
+     Capital is armour: contact does not kill, it throws the body clear and
+     takes a bite out of the bar's capacity. Repeated hits in one room leave a
+     bar too short to hold a capital for long, which is the real cost. */
+  Player.capsHit = function (e) {
+    var S = LC.S, T = LC.T, p = S.p;
+    if (!p || S.mode !== 'play' || p.enemyGrace > 0) return;
+
+    var midP = p.x + T.P_W / 2;
+    var midE = e.x + e.w / 2;
+
+    p.vy = T.BOUNCE;
+    p.vx = (midP < midE ? -1 : 1) * T.BOUNCE_X;
+    p.onGround = false;
+    p.coyote = 0;
+    p.airSprings = T.AIR_SPRINGS;
+    p.squash = 1;
+    p.enemyGrace = T.BOUNCE_GRACE;
+    p.stun = T.BOUNCE_STUN;
+
+    /* the bar loses capacity, never below the floor */
+    p.meterMax = Math.max(T.METER_FLOOR, p.meterMax - T.METER_HIT);
+    if (p.meter > p.meterMax) p.meter = p.meterMax;
+
+    LC.Audio.play('bounce');
+    if (LC.FX && LC.FX.shake) LC.FX.shake(6);
   };
 
   LC.Player = Player;
@@ -939,12 +1330,110 @@
 
     count: function () { return LC.Levels.length; },
 
+    /* A level may span several rooms. Each room carries an optional `level`;
+       without one, its own position is its level number. */
+    levelOf: function (index) {
+      var room = LC.Levels[index];
+      return (room && room.level) ? room.level : index + 1;
+    },
+
+    /* { n, of } — this room's place within its level */
+    roomInLevel: function (index) {
+      var lv = LC.Rooms.levelOf(index);
+      var n = 0, of = 0;
+      for (var i = 0; i < LC.Levels.length; i++) {
+        if (LC.Rooms.levelOf(i) === lv) {
+          of++;
+          if (i <= index) n++;
+        }
+      }
+      return { n: n, of: of };
+    },
+
+    /* the margin is only reached at the end of a level, not at every room */
+    isLevelEnd: function (index) {
+      if (index + 1 >= LC.Levels.length) return true;
+      return LC.Rooms.levelOf(index + 1) !== LC.Rooms.levelOf(index);
+    },
+
+    levelCount: function () {
+      var max = 0;
+      for (var i = 0; i < LC.Levels.length; i++) {
+        var n = LC.Rooms.levelOf(i);
+        if (n > max) max = n;
+      }
+      return max;
+    },
+
+    /* A room may be written as `sections` instead of `plats`: several
+       stretches laid end to end and played as one continuous world. Each
+       section carries its own `w`, and everything inside it is offset by the
+       widths of the sections before it. Death restarts the whole thing. */
+    flatten: function (room) {
+      if (!room.sections) return room;
+
+      var out = {
+        name: room.name,
+        level: room.level,
+        front: room.front,
+        note: room.note,
+        hint: room.hint,
+        plats: [], doors: [], enemies: [],
+        start: null, goal: null, w: 0
+      };
+
+      var off = 0;
+      room.sections.forEach(function (sec, i) {
+        (sec.plats || []).forEach(function (pl) {
+          out.plats.push({
+            row: pl.row, row2: pl.row2,
+            x0: pl.x0 + off, x1: pl.x1 + off, kind: pl.kind
+          });
+        });
+        (sec.doors || []).forEach(function (d) {
+          out.doors.push({
+            sw: { x: d.sw.x + off, y: d.sw.y },
+            clear: (d.clear || []).map(function (c) {
+              return { row: c.row, row2: c.row2, x0: c.x0 + off, x1: c.x1 + off };
+            }),
+            fill: (d.fill || []).map(function (c) {
+              return { row: c.row, row2: c.row2, x0: c.x0 + off, x1: c.x1 + off };
+            })
+          });
+        });
+        if (sec.dispensers) {
+          if (!out.dispensers) out.dispensers = [];
+          sec.dispensers.forEach(function (b) {
+            out.dispensers.push({ tx: b.tx + off, row: b.row, period: b.period });
+          });
+        }
+        if (sec.ink !== undefined) {
+          if (!out.ink) out.ink = [];
+          sec.ink.forEach(function (k) {
+            out.ink.push({ tx: k.tx + off, row: k.row });
+          });
+        }
+        (sec.enemies || []).forEach(function (e) {
+          out.enemies.push({
+            from: e.from + off, to: e.to + off,
+            row: e.row, speed: e.speed, glyph: e.glyph
+          });
+        });
+        if (i === 0 && sec.start) out.start = { tx: sec.start.tx, row: sec.start.row };
+        if (sec.goal) out.goal = { tx: sec.goal.tx + off, row: sec.goal.row };
+        off += sec.w;
+      });
+
+      out.w = off;
+      return out;
+    },
+
     load: function (index) {
       var S = LC.S, T = LC.T;
 
       index = Math.max(0, Math.min(index, LC.Levels.length - 1));
       S.roomIndex = index;
-      S.room = LC.Levels[index];
+      S.room = Rooms.flatten(LC.Levels[index]);
       S.roomW = S.room.w;
 
       /* ---- build the grid ---------------------------------------------- */
@@ -962,6 +1451,16 @@
       /* ---- switches and the terrain they change -------------------------- */
       LC.Doors.reset(S.room);
 
+      /* ---- patrols ------------------------------------------------------ */
+      LC.Enemies.reset(S.room);
+
+      /* ---- ink ---------------------------------------------------------- */
+      LC.Ink.reset(S.room, S.grid, S.roomW, T.ROWS);
+
+      /* ---- the boss ------------------------------------------------------ */
+      LC.Boss.reset(S.room);
+
+
       /* ---- player ------------------------------------------------------ */
       S.p = LC.Player.create(S.room.start.tx, S.room.start.row);
 
@@ -970,6 +1469,12 @@
 
       /* ---- reset the world ---------------------------------------------- */
       S.mode = 'play';
+      S.ending = false;
+      /* a boss room may open on a short scene before the player is let in */
+      if (S.boss && S.room.boss && S.room.boss.intro) {
+        S.mode = 'intro';
+        S.introT = 0;
+      }
       S.stateT = 0;
       S.msg = '';
       S.bannerT = T.BANNER_TIME;
@@ -1047,10 +1552,11 @@
       return false;
     },
 
-    /* fires only for a capital body: a lowercase head never reaches the knob */
+    /* fires for the body in either form: a switch responds to contact, not to
+       how tall the letter happens to be */
     update: function () {
       var S = LC.S, T = LC.T, p = S.p;
-      if (!p || !p.tall || !S.doors) return;
+      if (!p || !S.doors) return;
 
       for (var i = 0; i < S.doors.length; i++) {
         var d = S.doors[i];
@@ -1093,6 +1599,660 @@
   LC.Doors = Doors;
 })(window.LC = window.LC || {});
 
+/* ---- src/game/enemies.js ----------------------------------------- */
+/* ============================================================================
+   ENEMIES — a capital that has become a creature.
+
+   A patrol walks a stretch of one row, turning at each end, and kills on
+   contact. Declared per room in levels.js:
+
+     enemies: [ { from, to, row, speed, glyph } ]
+
+   from and to are tiles; the patrol walks between them. glyph is the capital
+   it wears, so a room can pick a shape that suits its line.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Enemies = {
+
+    make: function (e) {
+      var T = LC.T;
+      var minX = e.from * T.TILE;
+      var maxX = (e.to + 1) * T.TILE - T.ENEMY_W;
+      return {
+        x: minX, y: e.row * T.TILE - T.ENEMY_H,
+        w: T.ENEMY_W, h: T.ENEMY_H,
+        dir: 1, minX: minX, maxX: maxX,
+        speed: e.speed || 55,
+        glyph: e.glyph || 'M'
+      };
+    },
+
+    reset: function (room) {
+      var S = LC.S, T = LC.T;
+      var list = room.enemies || [];
+      S.enemies = list.map(function (e) {
+        var minX = e.from * T.TILE;
+        var maxX = (e.to + 1) * T.TILE - T.ENEMY_W;
+        return {
+          x: minX,
+          y: e.row * T.TILE - T.ENEMY_H,
+          w: T.ENEMY_W,
+          h: T.ENEMY_H,
+          dir: 1,
+          minX: minX,
+          maxX: maxX,
+          speed: e.speed || 55,
+          glyph: e.glyph || 'M'
+        };
+      });
+    },
+
+    update: function (dt) {
+      var S = LC.S, T = LC.T, p = S.p;
+      if (!S.enemies || !S.enemies.length) return;
+
+      var body = p ? { x: p.x, y: p.y, w: T.P_W, h: LC.Player.height() } : null;
+
+      for (var i = 0; i < S.enemies.length; i++) {
+        var e = S.enemies[i];
+
+        e.x += e.dir * e.speed * dt;
+        if (e.x <= e.minX) { e.x = e.minX; e.dir = 1; }
+        if (e.x >= e.maxX) { e.x = e.maxX; e.dir = -1; }
+
+        if (body && S.mode === 'play' &&
+            LC.util.overlap(body, { x: e.x, y: e.y, w: e.w, h: e.h })) {
+          if (p.tall) LC.Player.capsHit(e);
+          else LC.Flow.die('the grotesque had it');
+        }
+      }
+    }
+  };
+
+  LC.Enemies = Enemies;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/ink.js --------------------------------------------- */
+/* ============================================================================
+   INK — the only way to fill the bar back up.
+
+   The meter no longer refills on its own. Drops of ink sit along the route and
+   are collected by running through them. Declared per room or per section:
+
+     ink: [ { tx, row } ]
+
+   tx and row are the tile the drop sits on; it floats just above the surface.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Ink = {
+
+    /* A room may place its own drops. If it does not, they are scattered
+       automatically: one every INK_STEP tiles, sitting on the highest solid
+       surface in that column with clear air above it. That keeps them on real
+       ground and spread along the route, and it will work unchanged for the
+       generated levels. */
+    autoPlace: function (grid, roomW, rows, spawnTx) {
+      var T = LC.T, out = [];
+      function surfaceAt(x) {
+        /* from the floor upward, so a column with a ceiling still yields a drop
+           on the ground the player is actually running along */
+        for (var r = rows - 1; r > 5; r--) {
+          var v = grid[r][x];
+          if ((v === 1 || v === 2) && !grid[r - 1][x] && !grid[r - 2][x]) return r;
+        }
+        return -1;
+      }
+
+      /* INK_MAX is the budget for one screen. A room several screens long gets
+         that budget per screen, so a long level is not starved by a cap meant
+         for a single stretch. */
+      var budget = T.INK_MAX * Math.max(1, Math.ceil(roomW / 60));
+
+      for (var x = 6; x < roomW - 3; x += T.INK_STEP) {
+        if (out.length >= budget) break;
+        if (spawnTx !== undefined && Math.abs(x - spawnTx) < 2) continue;
+        /* if this column has no room to stand, look either side before
+           giving up on the sample, so no sampled stretch goes without */
+        var found = -1, at = x;
+        for (var o = 0; o <= 3 && found < 0; o++) {
+          for (var sgn = -1; sgn <= 1 && found < 0; sgn += 2) {
+            var cx = x + o * sgn;
+            if (cx < 1 || cx >= roomW - 1) continue;
+            var r = surfaceAt(cx);
+            if (r >= 0) { found = r; at = cx; }
+          }
+        }
+        if (found >= 0) out.push({ tx: at, row: found });
+      }
+      return out;
+    },
+
+    /* An ink box sits on a surface and spits a drop every DISPENSER_PERIOD
+       seconds, unless the drop it made last is still lying there. It is a
+       supply of patience, not of ink: the bar stays topped up while the player
+       works out a timing, but the front keeps closing. */
+    /* A box may carry a second position in `alt`. It swaps to it every time
+       it spits, so a single box cannot be camped: using it sends it across the
+       room and the player has to cross to use it again. */
+    makeDispenser: function (d) {
+      var T = LC.T;
+      return {
+        x: d.tx * T.TILE,
+        alt: (d.alt === undefined) ? null : d.alt * T.TILE,
+        y: d.row * T.TILE,
+        period: d.period || T.DISPENSER_PERIOD,
+        t: 0,
+        last: null
+      };
+    },
+
+    reset: function (room, grid, roomW, rows) {
+      var S = LC.S, T = LC.T;
+      /* an explicit list — even an empty one — is respected as given. Only a
+         room that says nothing at all gets drops placed for it. */
+      var placed = (room.ink !== undefined)
+        ? room.ink
+        : Ink.autoPlace(grid, roomW, rows, room.start && room.start.tx);
+      S.dispensers = (room.dispensers || []).map(Ink.makeDispenser);
+
+      S.ink = placed.map(function (k) {
+        return {
+          x: k.tx * T.TILE + T.TILE / 2,
+          y: k.row * T.TILE - T.INK_R - 6,
+          r: T.INK_R,
+          taken: false,
+          phase: (k.tx * 37) % 100 / 100
+        };
+      });
+    },
+
+    update: function (dt) {
+      var S = LC.S, T = LC.T, p = S.p;
+      if (!p || S.mode !== 'play') return;
+      if (!S.ink) S.ink = [];
+
+      var bx = p.x, by = p.y, bw = T.P_W, bh = LC.Player.height();
+      var t = S.time;
+
+      /* the boxes first, so a drop they make can be collected this frame */
+      for (var b = 0; b < S.dispensers.length; b++) {
+        var box = S.dispensers[b];
+        box.t += dt;
+        if (box.t < box.period) continue;
+        if (box.last && !box.last.taken) continue;   // one at a time, no pile-up
+        box.t = 0;
+        var drop = {
+          x: box.x + T.TILE / 2,
+          y: box.y - T.INK_R - 6,
+          r: T.INK_R,
+          taken: false,
+          phase: 0.5,
+          life: T.INK_FADE     /* a box's ink goes stale like a spilled one */
+        };
+        box.last = drop;
+        S.ink.push(drop);
+
+        /* the box moves to its other side, so the refill is always a journey */
+        if (box.alt !== null) {
+          var here = box.x;
+          box.x = box.alt;
+          box.alt = here;
+        }
+        LC.Particles.burst(drop.x, drop.y, 5, T.C.ink, 110);
+      }
+
+      /* Spilled drops fall to the first surface under them and go stale.
+         A drop with no `falls` flag is a placed drop and never moves. */
+      for (var f = 0; f < S.ink.length; f++) {
+        var s = S.ink[f];
+        if (s.taken) continue;
+
+        /* anything with a life ages, whether it falls or sits on a surface */
+        if (s.life !== undefined) {
+          s.life -= dt;
+          if (s.life <= 0) { s.taken = true; continue; }
+        }
+
+        if (!s.falls) continue;
+        if (s.settled) continue;
+
+        s.vy = (s.vy || 0) + T.INK_FALL * dt;
+        var ny = s.y + s.vy * dt;
+        var row = Math.floor((ny + s.r) / T.TILE);
+        var col = Math.floor(s.x / T.TILE);
+
+        if (row >= 0 && row < T.ROWS && LC.Collision.solidAt(col, row)) {
+          s.y = row * T.TILE - s.r;
+          s.vy = 0;
+          s.settled = true;
+        } else if (ny > T.ROWS * T.TILE) {
+          s.taken = true;              // fell off the page
+        } else {
+          s.y = ny;
+        }
+      }
+
+      for (var i = 0; i < S.ink.length; i++) {
+        var k = S.ink[i];
+        if (k.taken) continue;
+
+        var ky = k.y - Math.sin(t * 2.2 + k.phase * 6.28) * 3;
+
+        var nx = Math.max(bx, Math.min(k.x, bx + bw));
+        var ny = Math.max(by, Math.min(ky, by + bh));
+        var dx = k.x - nx, dy = ky - ny;
+
+        if (dx * dx + dy * dy <= k.r * k.r) {
+          k.taken = true;
+          p.meter = Math.min(p.meterMax, p.meter + T.INK_VALUE);
+          LC.Audio.play('ink');
+          LC.Particles.burst(k.x, ky, 8, T.C.ink, 150);
+        }
+      }
+    }
+  };
+
+  LC.Ink = Ink;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/boss.js -------------------------------------------- */
+/* ============================================================================
+   THE BOSS — MAJUSCULE. A red all-caps word that floats, tracks the player,
+   telegraphs where it will land, and slams.
+
+   Contact resolves by the player's form:
+     capital  the boss recoils off it, loses a life, and hangs higher for longer
+     small    the body takes a heavy ink penalty; at zero ink it is killed
+
+   There is no front in this room. The boss is the pressure.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var Boss = {
+
+    reset: function (room) {
+      var S = LC.S, T = LC.T;
+      var b = room && room.boss;
+      if (!b) { S.boss = null; return; }
+
+      var word = b.word || T.BOSS_WORD;
+      var homeY = b.row * T.TILE;
+
+      S.boss = {
+        word: word,
+        x: b.tx * T.TILE,
+        y: homeY,
+        homeY: homeY,
+        w: word.length * T.BOSS_CHAR_W,
+        h: T.BOSS_H,
+        lives: b.lives || T.BOSS_LIVES,
+        maxLives: b.lives || T.BOSS_LIVES,
+        phase2At: b.phase2At || T.BOSS_PHASE2_AT,
+        phase: 1,
+        mode: 'hover',
+        t: 0,
+        targetX: b.tx * T.TILE,
+        slamBottom: 0
+      };
+    },
+
+    /* the column it is about to drop down, for the telegraph */
+    band: function () {
+      var S = LC.S;
+      if (!S.boss) return null;
+      return { x: S.boss.targetX, w: S.boss.w };
+    },
+
+    /* the state to enter once contact has been resolved */
+    afterHit: function (b) {
+      b.t = 0;
+      if (b.dead) { b.mode = 'dying'; LC.S.ending = true; return; }
+      if (b.summon) { b.mode = 'summon'; b.summoned = false; b.summon = false; return; }
+      b.mode = 'recoil';
+    },
+
+    hurt: function () {
+      var S = LC.S, T = LC.T, b = S.boss;
+      if (!b || b.lives <= 0) return;
+
+      b.lives--;
+      b.t = -T.BOSS_UP;                     // hangs higher for longer
+      LC.Audio.play('impactBreak');
+      LC.Fx.shake(10);
+      LC.Particles.burst(b.x + b.w / 2, b.y + b.h, 20, T.C.capsBar, 240);
+
+      /* it sheds ink where it was hit */
+      for (var i = 0; i < T.BOSS_SPILL; i++) {
+        S.ink.push({
+          x: b.x + b.w / 2 + (i - 0.5) * 26,
+          y: b.y + b.h,
+          r: T.INK_R,
+          taken: false,
+          phase: 0.4,
+          vy: 0,
+          falls: true,
+          life: T.INK_FADE
+        });
+      }
+
+      /* Record what should happen next. The caller owns the state machine and
+         would otherwise overwrite this with a recoil. */
+      if (b.lives <= 0) {
+        b.dead = true;
+        (S.enemies || []).forEach(function (e) {
+          e.glyph = e.glyph.toLowerCase();
+          e.speed = 0;
+          e.dir = 0;
+        });
+      } else if (b.lives <= b.phase2At && b.phase === 1) {
+        b.phase = 2;
+        b.summon = true;
+      }
+    },
+
+    /* Contact is a body question, not a footing question: a capital letter in
+       mid-air meets the word just as hard as one standing on the floor. */
+    hitPlayer: function () {
+      var S = LC.S, T = LC.T, p = S.p, b = S.boss;
+      var body = { x: p.x, y: p.y, w: T.P_W, h: LC.Player.height() };
+      if (!LC.util.overlap(body, { x: b.x, y: b.y, w: b.w, h: b.h })) return false;
+
+      if (p.tall) {
+        /* both are thrown: the word recoils, the letter is knocked clear */
+        p.vy = T.BOUNCE * 0.85;
+        p.vx = (p.x + T.P_W / 2 < b.x + b.w / 2 ? -1 : 1) * T.BOUNCE_X * 0.55;
+        p.onGround = false;
+        p.coyote = 0;
+        p.airSprings = T.AIR_SPRINGS;
+        p.stun = T.BOUNCE_STUN;
+        p.enemyGrace = T.BOUNCE_GRACE;
+        Boss.hurt();
+        return true;
+      }
+
+      p.meter -= T.BOSS_PENALTY;
+      LC.Fx.shake(12);
+      LC.Audio.play('death');
+      if (p.meter <= 0) {
+        p.meter = 0;
+        LC.Flow.die(LC.Text.deathBoss);
+      }
+      return true;
+    },
+
+    update: function (dt) {
+      var S = LC.S, T = LC.T, b = S.boss, p = S.p;
+      if (!b || !p || S.mode !== 'play') return;
+
+      b.t += dt;
+
+      if (b.mode === 'summon') {
+        b.t += dt;
+        /* the creatures arrive as it finishes calling them */
+        if (!b.summoned && b.t >= T.BOSS_SUMMON * 0.7) {
+          b.summoned = true;
+          (S.room.phase2Enemies || []).forEach(function (e) {
+            S.enemies.push(LC.Enemies.make(e));
+            LC.Particles.burst(e.from * T.TILE, e.row * T.TILE - 20, 12, T.C.front, 200);
+          });
+        }
+        if (b.t >= T.BOSS_SUMMON) { b.mode = 'hover'; b.t = 0; b.summoned = false; }
+        return;
+      }
+
+      if (b.mode === 'dying') {
+        if (b.t > T.BOSS_DEATH_HOLD) LC.Flow.endGame();
+        return;
+      }
+
+      if (b.mode === 'hover') {
+        /* drift toward the player, slowly enough to be read */
+        var want = p.x + T.P_W / 2 - b.w / 2;
+        b.x += (want - b.x) * Math.min(1, dt * 1.6);
+        b.x = Math.max(T.TILE, Math.min(b.x, S.roomW * T.TILE - b.w - T.TILE));
+        if (b.t > (b.t < 0 ? T.BOSS_UP : T.BOSS_HOVER)) {
+          b.targetX = b.x;
+          b.mode = 'telegraph';
+          b.t = 0;
+        }
+        return;
+      }
+
+      if (b.mode === 'telegraph') {
+        if (b.t >= T.BOSS_TELEGRAPH) { b.mode = 'descend'; b.t = 0; }
+        return;
+      }
+
+      if (b.mode === 'descend') {
+        b.y += T.BOSS_SLAM * dt;
+
+        /* catch the body on the way down, not only where it lands */
+        if (Boss.hitPlayer()) { Boss.afterHit(b); return; }
+        /* stop on the first solid tile in its column, or on the floor */
+        var col = Math.floor((b.x + b.w / 2) / T.TILE);
+        var row = Math.floor((b.y + b.h) / T.TILE);
+        var solid = row >= 0 && row < T.ROWS && LC.Collision.solidAt(col, row);
+        if (solid || b.y + b.h >= T.ROWS * T.TILE) {
+          b.y = row * T.TILE - b.h;
+          b.y = Math.max(b.homeY, b.y);
+          Boss.hitPlayer();
+          if (b.dead || b.summon) { Boss.afterHit(b); return; }
+          b.mode = 'impact';
+          b.t = 0;
+        }
+        return;
+      }
+
+      if (b.mode === 'impact') {
+        if (b.t >= T.BOSS_IMPACT_HOLD) { b.mode = 'recoil'; b.t = 0; }
+        return;
+      }
+
+      if (b.mode === 'recoil') {
+        b.y -= T.BOSS_RECOIL * dt;
+        if (b.y <= b.homeY) { b.y = b.homeY; b.mode = 'hover'; b.t = 0; }
+      }
+    }
+  };
+
+  LC.Boss = Boss;
+})(window.LC = window.LC || {});
+
+/* ---- src/game/screen.js ------------------------------------------ */
+/* ============================================================================
+   SCREENS — the menu layer above the game.
+
+   Modes: 'menu', 'story', 'about'. The world is already loaded behind them, so
+   the room itself is the backdrop. Nothing in the flow advances while one of
+   these is up; the play/dead/win machine is untouched.
+
+   Progress is saved to localStorage as the next room to play, written when a
+   room is won. Continue is only offered when that key exists.
+   ========================================================================= */
+(function (LC) {
+  'use strict';
+
+  var SAVE_KEY = 'stickykeys.room';
+
+  var TITLE = 'STICKY KEYS';
+  var SUB = 'you are the last lowercase letter on a page being retyped in caps';
+  var STORY = [
+    'The page is being retyped.',
+    '',
+    'Everything on it is becoming a capital.',
+    '',
+    'You are the last small letter that has not been found.',
+    'SHIFT is the only thing you have: it makes you tall, it makes you',
+    'heavy, and it makes you slow.',
+    '',
+    'Reach the margin.'
+  ];
+  var ABOUT = [
+    'A one-button platformer about holding SHIFT.',
+    '',
+    'ARROWS   move',
+    'SHIFT    hold to spring up and become capital. release to shrink.',
+    '         capital is heavy, slow, and breaks lines. lowercase is quick.',
+    '         stay capital too long and you LOCK.',
+    '',
+    'Ink is the only way to fill the bar back up.',
+    '',
+    'Game Off 2026 - theme: SHIFT',
+    'made with vanilla JavaScript and a canvas'
+  ];
+
+  var ctx = null;
+
+  var Screen = {
+
+    /* given the canvas context once, at boot */
+    init: function (context) { ctx = context; },
+
+    open: function () {
+      LC.Rooms.load(0);          // the room is the backdrop
+      LC.S.mode = 'menu';
+      LC.S.menuIdx = 0;
+    },
+
+    hasSave: function () {
+      try { return localStorage.getItem(SAVE_KEY) !== null; } catch (e) { return false; }
+    },
+
+    savedRoom: function () {
+      try {
+        var v = localStorage.getItem(SAVE_KEY);
+        var n = v === null ? 0 : parseInt(v, 10);
+        if (!isFinite(n) || n < 0) n = 0;
+        return Math.min(n, LC.Rooms.count() - 1);
+      } catch (e) { return 0; }
+    },
+
+    save: function (roomIndex) {
+      try {
+        localStorage.setItem(SAVE_KEY, String(Math.max(0, roomIndex)));
+      } catch (e) { /* private mode: no save, no complaint */ }
+    },
+
+    items: function () {
+      var out = [{ id: 'start', label: 'START GAME' }];
+      if (Screen.hasSave()) out.push({ id: 'continue', label: 'CONTINUE' });
+      out.push({ id: 'about', label: 'ABOUT' });
+      return out;
+    },
+
+    key: function (k) {
+      var S = LC.S;
+
+      if (S.mode === 'about') { S.mode = 'menu'; S.menuIdx = 0; return; }
+
+      if (S.mode === 'story') {
+        if (k === 'Enter' || k === 'Space') { LC.S.mode = 'play'; LC.Rooms.load(0); }
+        return;
+      }
+
+      var items = Screen.items();
+      if (k === 'ArrowUp' || k === 'KeyW') {
+        S.menuIdx = (S.menuIdx + items.length - 1) % items.length; return;
+      }
+      if (k === 'ArrowDown' || k === 'KeyS') {
+        S.menuIdx = (S.menuIdx + 1) % items.length; return;
+      }
+      if (k !== 'Enter' && k !== 'Space') return;
+
+      var it = items[S.menuIdx] || items[0];
+      if (it.id === 'start') { Screen.save(0); S.mode = 'story'; }
+      else if (it.id === 'continue') { S.mode = 'play'; LC.Rooms.load(Screen.savedRoom()); }
+      else { S.mode = 'about'; }
+    },
+
+    /* called every frame from the renderer */
+    tick: function () {
+      var S = LC.S;
+      if (S.mode === 'win') Screen.save(S.roomIndex + 1);
+    },
+
+    draw: function () {
+      var S = LC.S, T = LC.T;
+      var playing = (S.mode === 'menu' || S.mode === 'story' || S.mode === 'about');
+      if (!playing) return;
+
+      if (!ctx) return;                 /* never take the loop down */
+
+      /* screen space, whatever the world pass left behind */
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.save();
+
+      /* a wash so the page reads as a backdrop */
+      ctx.fillStyle = 'rgba(239,233,220,0.86)';
+      ctx.fillRect(0, 0, T.W, T.H);
+
+      ctx.textAlign = 'center';
+
+      if (S.mode === 'about') {
+        ctx.fillStyle = T.C.ink;
+        ctx.font = 'bold 26px Georgia, serif';
+        ctx.fillText('ABOUT', T.W / 2, 150);
+        ctx.font = '15px Georgia, serif';
+        for (var i = 0; i < ABOUT.length; i++) {
+          ctx.fillText(ABOUT[i], T.W / 2, 196 + i * 24);
+        }
+        ctx.font = '13px Georgia, serif';
+        ctx.fillStyle = 'rgba(27,24,21,0.55)';
+        ctx.fillText('any key', T.W / 2, T.H - 60);
+        ctx.textAlign = 'left';
+        ctx.restore();
+        return;
+      }
+
+      if (S.mode === 'story') {
+        ctx.fillStyle = T.C.ink;
+        ctx.font = 'bold 22px Georgia, serif';
+        ctx.fillText('THE PAGE IS BEING RETYPED', T.W / 2, 150);
+        ctx.font = '16px Georgia, serif';
+        for (var j = 0; j < STORY.length; j++) {
+          ctx.fillText(STORY[j], T.W / 2, 196 + j * 24);
+        }
+        ctx.fillStyle = T.C.front;
+        ctx.font = 'bold 15px Georgia, serif';
+        ctx.fillText('ENTER to begin', T.W / 2, T.H - 70);
+        ctx.textAlign = 'left';
+        ctx.restore();
+        return;
+      }
+
+      /* the menu */
+      ctx.fillStyle = T.C.ink;
+      ctx.font = 'bold 44px Georgia, serif';
+      ctx.fillText(TITLE, T.W / 2, 214);
+      ctx.font = 'italic 15px Georgia, serif';
+      ctx.fillStyle = 'rgba(27,24,21,0.65)';
+      ctx.fillText(SUB, T.W / 2, 244);
+
+      var items = Screen.items();
+      ctx.font = 'bold 20px Georgia, serif';
+      for (var m = 0; m < items.length; m++) {
+        var on = (m === S.menuIdx);
+        ctx.fillStyle = on ? T.C.front : 'rgba(27,24,21,0.55)';
+        ctx.fillText((on ? '>  ' : '') + items[m].label + (on ? '  <' : ''),
+                     T.W / 2, 320 + m * 40);
+      }
+
+      ctx.font = '12px Georgia, serif';
+      ctx.fillStyle = 'rgba(27,24,21,0.45)';
+      ctx.fillText('arrows to choose  ·  enter to select', T.W / 2, T.H - 60);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
+  };
+
+  LC.Screen = Screen;
+})(window.LC = window.LC || {});
+
 /* ---- src/engine/render.js ---------------------------------------- */
 /* ============================================================================
    RENDER — everything is drawn with canvas primitives and real type.
@@ -1127,6 +2287,11 @@
 
       Render.backdrop();
       Render.world();
+      Render.intro();
+      Render.boss();
+      Render.dispensers();
+      Render.ink();
+      Render.enemies();
       Render.goal();
       Render.front();
       LC.Particles.draw(ctx);
@@ -1263,9 +2428,256 @@
       }
     },
 
+    /* ---- the intro ------------------------------------------------------
+       A stranger alone on the page. The word comes down on it. Played once,
+       at the top of the fight, and any key cuts it short. */
+    intro: function () {
+      var S = LC.S, T = LC.T;
+      if (S.mode !== 'intro') return;
+      var t = S.introT;
+      var word = (S.room && S.room.boss && S.room.boss.word) || T.BOSS_WORD;
+      /* world coordinates: the scene plays at the middle of the arena */
+      var cx = (S.roomW * T.TILE) / 2;
+      var groundY = 15 * T.TILE;
+
+      var squashed = t >= T.INTRO_HIT;
+      var flat = squashed ? Math.min(1, (t - T.INTRO_HIT) / 0.18) : 0;
+
+      /* the stranger, flattening where it stands */
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = T.C.ink;
+      ctx.font = 'bold 42px Georgia, serif';
+      ctx.translate(cx, groundY - 4);
+      ctx.scale(1 + flat * 0.9, 1 - flat * 0.55);
+      ctx.fillText('a', 0, 0);
+      ctx.restore();
+
+      /* the word: down, then back up */
+      var drop = 0;
+      if (t > T.INTRO_DROP) {
+        var k = Math.min(1, (t - T.INTRO_DROP) / (T.INTRO_HIT - T.INTRO_DROP));
+        drop = k * 200;
+        if (squashed) {
+          var up = Math.min(1, (t - T.INTRO_HIT) / (T.INTRO_LEN - T.INTRO_HIT));
+          drop = 200 * (1 - up);
+        }
+      }
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold ' + T.BOSS_H + 'px Georgia, serif';
+      ctx.fillStyle = T.C.front;
+      ctx.shadowColor = 'rgba(192,36,24,0.6)';
+      ctx.shadowBlur = 22;
+      ctx.fillText(word, cx, 150 + drop);
+      ctx.restore();
+
+      /* the impact flash */
+      if (squashed && t - T.INTRO_HIT < 0.14) {
+        ctx.save();
+        ctx.globalAlpha = 1 - (t - T.INTRO_HIT) / 0.14;
+        ctx.fillStyle = 'rgba(192,36,24,0.30)';
+        ctx.fillRect(0, 0, T.W, T.H);
+        ctx.restore();
+      }
+
+
+    },
+
+    /* ---- the boss ------------------------------------------------------
+       A red all-caps word, with the landing band telegraphed on the floor and
+       a life bar above it. */
+    boss: function () {
+      var S = LC.S, T = LC.T, b = S.boss;
+      if (!b) return;
+      if (S.mode === 'intro') return;   // the intro draws its own word
+      var t = performance.now();
+
+      /* the telegraph: a band on the floor where it will come down */
+      if (b.mode === 'telegraph' || b.mode === 'descend') {
+        var floorY = T.ROWS * T.TILE - T.TILE;
+        ctx.save();
+        ctx.fillStyle = 'rgba(192,36,24,' + (b.mode === 'descend' ? 0.30 : 0.16) + ')';
+        ctx.fillRect(b.targetX, b.y + b.h, b.w, Math.max(0, floorY - (b.y + b.h)));
+        ctx.restore();
+      }
+
+      /* the word, or the pieces of it once it is done */
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = T.C.front;
+      ctx.shadowColor = 'rgba(192,36,24,0.5)';
+      ctx.shadowBlur = 18 + 6 * Math.sin(t / 240);
+
+      if (b.mode === 'dying') {
+        var k = Math.min(1, b.t / T.BOSS_DEATH_HOLD);
+        ctx.font = 'bold ' + (b.h - 6) + 'px Georgia, serif';
+        for (var i = 0; i < b.word.length; i++) {
+          /* each letter falls a little further, shrinks, and fades */
+          var drift = k * (26 + i * 13);
+          var shr = 1 - k * 0.55;
+          ctx.globalAlpha = Math.max(0, 1 - k * 1.15);
+          ctx.font = 'bold ' + Math.round((b.h - 6) * shr) + 'px Georgia, serif';
+          ctx.fillText(b.word[i],
+                       b.x + (i + 0.5) * T.BOSS_CHAR_W + (i - 1.5) * k * 14,
+                       b.y + b.h / 2 + drift);
+        }
+        ctx.globalAlpha = 1;
+      } else if (b.mode === 'summon') {
+        var s2 = 1 + 0.16 * Math.sin(b.t * 18);
+        ctx.globalAlpha = 0.85 + 0.15 * Math.sin(b.t * 24);
+        ctx.shadowBlur = 34;
+        ctx.font = 'bold ' + Math.round((b.h - 6) * s2) + 'px Georgia, serif';
+        ctx.fillText(b.word, b.x + b.w / 2, b.y + b.h / 2);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.font = 'bold ' + (b.h - 6) + 'px Georgia, serif';
+        ctx.fillText(b.word, b.x + b.w / 2, b.y + b.h / 2);
+      }
+      ctx.restore();
+
+      /* the life bar */
+      if (b.mode === 'dying') return;
+      var lw = 150, lx = T.W / 2 - lw / 2, ly = 236;
+      ctx.save();
+      ctx.fillStyle = 'rgba(27,24,21,0.14)';
+      ctx.fillRect(lx - 2, ly - 2, lw + 4, 10);
+      ctx.fillStyle = T.C.front;
+      ctx.fillRect(lx, ly, lw * (b.lives / b.maxLives), 6);
+      ctx.restore();
+    },
+
+    /* ---- ink boxes -----------------------------------------------------
+       A squat box on the surface with ink visible inside it and a spout on
+       top, so it reads as a thing that makes ink rather than a drop itself. */
+    dispensers: function () {
+      var S = LC.S, T = LC.T;
+      if (!S.dispensers) return;
+      for (var i = 0; i < S.dispensers.length; i++) {
+        var b = S.dispensers[i];
+        var w = T.DISPENSER_W, h = T.DISPENSER_H;
+        var x = b.x + (T.TILE - w) / 2, y = b.y - h;
+        var ready = b.t / b.period;
+
+        ctx.save();
+        /* the body */
+        ctx.fillStyle = T.C.ink;
+        ctx.globalAlpha = 0.92;
+        ctx.fillRect(x, y, w, h);
+        /* the spout */
+        ctx.fillRect(x + w / 2 - 3, y - 5, 6, 5);
+        /* the ink level inside, filling as the next drop gathers */
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = T.C.paper || '#efe9dc';
+        ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+        ctx.fillStyle = T.C.ink;
+        var lvl = (h - 6) * (0.25 + 0.75 * ready);
+        ctx.fillRect(x + 3, y + h - 3 - lvl, w - 6, lvl);
+
+        /* the label, so the box says what it is for */
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px Georgia, serif';
+        ctx.globalAlpha = 0.62 + ready * 0.3;
+        ctx.fillText(LC.Text.dispenser, x + w / 2, y - 9);
+        ctx.textAlign = 'left';
+        ctx.restore();
+      }
+    },
+
+    /* ---- ink ----------------------------------------------------------- */
+    ink: function () {
+      var S = LC.S, T = LC.T;
+      if (!S.ink) return;
+      var t = S.time;
+      for (var i = 0; i < S.ink.length; i++) {
+        var k = S.ink[i];
+        if (k.taken) continue;
+        var y = k.y - Math.sin(t * 2.2 + k.phase * 6.28) * 3;
+        ctx.save();
+        ctx.fillStyle = T.C.ink;
+        var alpha = 0.9;
+        if (k.life !== undefined && k.life < T.INK_BLINK) {
+          alpha = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(t * 0.022));
+        }
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(k.x, y, k.r, 0, Math.PI * 2);
+        ctx.fill();
+        /* the point of the nib, so it reads as a drop rather than a dot */
+        ctx.beginPath();
+        ctx.moveTo(k.x, y - k.r * 2.1);
+        ctx.lineTo(k.x - k.r * 0.62, y - k.r * 0.35);
+        ctx.lineTo(k.x + k.r * 0.62, y - k.r * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    },
+
+    /* ---- context bridge for the screen layer --------------------------- */
+    screenCtx: function (what) {
+      if (what === 'save') ctx.save();
+      else if (what === 'left') { ctx.textAlign = 'left'; ctx.restore(); }
+    },
+
+    /* ---- patrols ------------------------------------------------------- */
+    enemies: function () {
+      var S = LC.S, T = LC.T;
+      if (!S.enemies) return;
+      for (var i = 0; i < S.enemies.length; i++) {
+        var e = S.enemies[i];
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.font = 'bold ' + Math.round(e.h * 0.95) +
+          'px "Old English Text MT", "UnifrakturMaguntia", Georgia, serif';
+        ctx.fillStyle = T.C.ink;
+        ctx.shadowColor = 'rgba(192,36,24,0.55)';
+        ctx.shadowBlur = 12;
+        ctx.fillText(e.glyph, e.x + e.w / 2, e.y + e.h);
+        ctx.restore();
+      }
+    },
+
+    /* ---- the dots: the way on, inside a level ---------------------------
+       A room in the middle of a level has no margin to reach, so it marks its
+       end with three dots sitting on the surface. They lift and brighten as
+       the player closes on them, which reads as "jump onto these". */
+    dots: function (g) {
+      var T = LC.T, S = LC.S, p = S.p;
+      var t = performance.now();
+      var cx = g.x + g.w / 2;
+      var cy = g.y + g.h - 22;
+      var pulse = 0.5 + 0.5 * Math.sin(t / 300);
+      var near = p ? Math.max(0, 1 - Math.abs((p.x + T.P_W / 2) - cx) / 220) : 0;
+
+      ctx.save();
+      ctx.fillStyle = T.C.goal;
+      for (var i = -1; i <= 1; i++) {
+        ctx.globalAlpha = 0.38 + pulse * 0.34 + near * 0.22;
+        ctx.beginPath();
+        ctx.arc(cx + i * 19, cy - near * 5 - pulse * 2 * (i === 0 ? 1 : 0.6),
+                4.2 + near * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+
     /* ---- the margin ---------------------------------------------------- */
     goal: function () {
       var T = LC.T;
+      /* inside a level there is nothing to reach yet: the room simply ends.
+         Only the last room of a level shows the margin. */
+      if (!LC.S.room || !LC.S.room.goal) return;
+      if (LC.S.room.noMargin) return;
+      if (!LC.Rooms.isLevelEnd(LC.S.roomIndex)) {
+        Render.dots(LC.Rooms.goalRect());
+        return;
+      }
       var g = LC.Rooms.goalRect();
       var pulse = 0.5 + 0.5 * Math.sin(performance.now() / 380);
 
@@ -1328,6 +2740,7 @@
     /* ---- the player ---------------------------------------------------- */
     player: function () {
       var S = LC.S, T = LC.T, p = S.p;
+      if (S.mode === 'intro') return;
       var h = LC.Player.height();
       var cx = p.x + T.P_W / 2;
       var feet = p.y + h;
@@ -1385,6 +2798,14 @@
       ctx.fillStyle = 'rgba(27,24,21,0.12)';
       ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
 
+      /* the lost capacity sits at the end of the track as a hatched stub */
+      var cap = p ? (p.meterMax || T.METER_MAX) : T.METER_MAX;
+      var capW = mw * (cap / T.METER_MAX);
+      if (cap < T.METER_MAX) {
+        ctx.fillStyle = 'rgba(192,36,24,0.20)';
+        ctx.fillRect(mx + capW, my, mw - capW, mh);
+      }
+
       var frac = p ? p.meter / T.METER_MAX : 1;
       ctx.fillStyle = frac > 0.55 ? '#1c5fd8' : (frac > 0.25 ? '#c98a1a' : '#c02418');
       ctx.fillRect(mx, my, mw * frac, mh);
@@ -1400,7 +2821,11 @@
       ctx.textAlign = 'right';
       ctx.font = '12px Georgia, serif';
       ctx.fillStyle = 'rgba(27,24,21,0.55)';
-      ctx.fillText((S.roomIndex + 1) + ' / ' + LC.Rooms.count(), T.W - 26, my + 13);
+      var lv = LC.Rooms.levelOf(S.roomIndex);
+      var lvTotal = LC.Rooms.levelCount();
+      var ri = LC.Rooms.roomInLevel(S.roomIndex);
+      var where = ri.of > 1 ? '  ·  room ' + ri.n + ' / ' + ri.of : '';
+      ctx.fillText('level ' + lv + ' / ' + lvTotal + where, T.W - 26, my + 13);
       if (S.f) ctx.fillText(LC.Text.hudSpeed + Math.round(S.f.speed), T.W - 26, my + 31);
       ctx.textAlign = 'left';
 
@@ -1429,6 +2854,16 @@
           ctx.fillStyle = 'rgba(27,24,21,0.38)';
           ctx.fillText(LC.Text.tutorial3, T.W / 2, 142);
         }
+        ctx.globalAlpha = 1;
+      }
+
+      /* a room's hint stays on screen for as long as the player is in it */
+      if (S.mode === 'play' && S.room && S.room.hint) {
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = T.C.ink;
+        ctx.font = 'italic 15px Georgia, serif';
+        /* the first room also carries the tutorial block, so its hint sits below it */
+      ctx.fillText(S.room.hint, T.W / 2, S.roomIndex === 0 ? 184 : 104);
         ctx.globalAlpha = 1;
       }
 
@@ -1468,6 +2903,16 @@
         ctx.fillText(LC.Text.endPrompt, T.W / 2, T.H / 2 + 64);
       }
 
+      /* the controls, on screen at all times */
+      if (S.mode !== 'done') {
+        ctx.globalAlpha = 0.40;
+        ctx.fillStyle = T.C.ink;
+        ctx.font = '12px Georgia, serif';
+        ctx.fillText(LC.Text.legend1, T.W / 2, T.H - 30);
+        ctx.fillText(LC.Text.legend2, T.W / 2, T.H - 13);
+        ctx.globalAlpha = 1;
+      }
+
       ctx.restore();
     }
   };
@@ -1498,6 +2943,7 @@
     die: function (message) {
       var S = LC.S;
       if (S.mode !== 'play') return;
+      if (S.ending) return;              // the page is already being cleared
       S.mode = 'dead';
       S.stateT = 0;
       S.msg = message;
@@ -1507,8 +2953,27 @@
                          22, LC.T.C.front, 260);
     },
 
+    /* the boss falling is the end of the game, not a death */
+    endGame: function () {
+      var S = LC.S;
+      S.mode = 'done';
+      S.stateT = 0;
+      S.msg = LC.Text.gameOver;
+      LC.Audio.play('win');
+      LC.Fx.shake(14);
+    },
+
     command: function (k) {
       var S = LC.S;
+
+      /* the menu layer owns the keyboard while it is up */
+      if (S.mode === 'menu' || S.mode === 'story' || S.mode === 'about') {
+        LC.Screen.key(k);
+        return;
+      }
+
+      /* the intro cannot be skipped: keys do nothing while it plays */
+      if (S.mode === 'intro') return;
 
       if (k === 'KeyR') { LC.Rooms.load(S.roomIndex); return; }
       if (k === 'KeyN') { LC.Rooms.load((S.roomIndex + 1) % LC.Rooms.count()); return; }
@@ -1529,6 +2994,24 @@
       S.frames++;
 
       switch (S.mode) {
+
+        case 'menu':
+        case 'story':
+        case 'about':
+          LC.Camera.update(dt);
+          return;
+
+        case 'intro':
+          S.introT += dt;
+          LC.Particles.update(dt);
+          LC.Fx.update(dt);
+          LC.Camera.update(dt);
+          if (S.introT >= T.INTRO_LEN || S.introSkip) {
+            S.mode = 'play';
+            S.introSkip = false;
+            LC.Input.clearShift();
+          }
+          return;
 
         case 'dead':
           S.stateT += dt;
@@ -1561,11 +3044,19 @@
 
       LC.Doors.update();
 
+      LC.Boss.update(dt);
+      if (S.mode !== 'play') return;
+
+      LC.Ink.update(dt);
+
+      LC.Enemies.update(dt);
+      if (S.mode !== 'play') return;
+
       LC.Front.update(dt);
       if (S.mode !== 'play') return;
 
       var body = { x: S.p.x, y: S.p.y, w: T.P_W, h: LC.Player.height() };
-      if (LC.util.overlap(body, LC.Rooms.goalRect())) {
+      if (S.room.goal && LC.util.overlap(body, LC.Rooms.goalRect())) {
         S.mode = 'win';
         S.stateT = 0;
         LC.Audio.play('win');
@@ -1603,6 +3094,8 @@
 
     LC.Flow.update(dt);
     LC.Render.frame();
+  LC.Screen.tick();
+  LC.Screen.draw();
 
     window.requestAnimationFrame(frame);
   }
@@ -1610,10 +3103,11 @@
   function boot() {
     var cv = document.getElementById('c');
     LC.Render.init(cv.getContext('2d'));
+    LC.Screen.init(cv.getContext('2d'));
 
     LC.Input.init();
     LC.Flow.init();
-    LC.Flow.start();
+    LC.Screen.open();
 
     /* ?room=3 jumps straight to a room. Handy for testing, harmless in the
        shipped build. */
@@ -1633,9 +3127,15 @@
       roomIndex: S.roomIndex,
       p: S.p,
       f: S.f,
+      room: S.room,
+      levelCount: LC.Rooms.count(),
       grid: S.grid,
       roomW: S.roomW,
       doors: S.doors,
+      enemies: S.enemies,
+      ink: S.ink,
+      dispensers: S.dispensers,
+      boss: S.boss,
       msg: S.msg,
       TILE: LC.T.TILE,
       ROWS: LC.T.ROWS

@@ -48,10 +48,11 @@
       return false;
     },
 
-    /* fires only for a capital body: a lowercase head never reaches the knob */
+    /* fires for the body in either form: a switch responds to contact, not to
+       how tall the letter happens to be */
     update: function () {
       var S = LC.S, T = LC.T, p = S.p;
-      if (!p || !p.tall || !S.doors) return;
+      if (!p || !S.doors) return;
 
       for (var i = 0; i < S.doors.length; i++) {
         var d = S.doors[i];

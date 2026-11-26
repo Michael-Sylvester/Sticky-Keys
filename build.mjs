@@ -55,3 +55,12 @@ fs.writeFileSync(path.join(ROOT, 'dist', 'index.html'), out, 'utf8');
 
 const kb = (Buffer.byteLength(out) / 1024).toFixed(1);
 console.log(`build: ${files.length} modules -> dist/index.html  (${kb} KB, ${(bytes / 1024).toFixed(1)} KB of js)`);
+
+/* the recorded sounds travel with the build: dist/index.html is not self
+   contained for audio, so the folder is copied alongside it */
+try {
+  fs.cpSync('assets', 'dist/assets', { recursive: true });
+  console.log('build: assets -> dist/assets');
+} catch (e) {
+  console.log('build: no assets to copy');
+}

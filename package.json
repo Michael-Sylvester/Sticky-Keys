@@ -7,7 +7,11 @@
   "scripts": {
     "dev": "node serve.mjs",
     "build": "node build.mjs",
-    "test": "node tools/headless.mjs"
+    "test": "node tools/headless.mjs && node tools/test-bounce.mjs && node tools/test-levels.mjs && node tools/test-ink.mjs",
+    "test:play": "node tools/headless.mjs",
+    "test:bounce": "node tools/test-bounce.mjs",
+    "test:levels": "node tools/test-levels.mjs",
+    "test:ink": "node tools/test-ink.mjs"
   },
   "license": "MIT"
 }

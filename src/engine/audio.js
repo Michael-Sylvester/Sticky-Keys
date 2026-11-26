@@ -1,18 +1,44 @@
 /* ============================================================================
    AUDIO
 
-   Everything is synthesised right now, which is fine but not good enough.
-   The seam that matters: every sound is a NAME, so replacing these with real
-   typewriter samples later is a change to `patch` below, not to gameplay code.
+   Every sound is a NAME. A cue with a recording plays the recording from
+   assets/audio/; a cue without one falls back to the synthesised patch in
+   `patch` below, so a missing file degrades rather than goes silent.
 
-   TODO (see PLAN.md, decision D17): load assets/audio/*.ogg and play samples
-   for shiftUp / shiftDown / break / death / win / bell.
+   Files are WAV by project decision. The whole set is under a megabyte.
    ========================================================================= */
 (function (LC) {
   'use strict';
 
   var actx = null;
   var muted = false;
+
+  /* ---- the recorded sounds ------------------------------------------------
+     Each cue may have a real file behind it. If it does not load (missing,
+     blocked, or no WebAudio) the synthesised patch underneath still plays, so
+     the game is never silent. */
+  var SAMPLE_DIR = 'assets/audio/';
+  var FILES = {
+    shiftUp:      'ShiftUp Clunk.wav',
+    shiftBlocked: 'ShiftUp Jamming sound.wav',
+    break_line:   'Paper Tear.wav',
+    win:          'Typwriter Bell.wav',
+    bell:         'Typwriter Bell.wav',
+    advance:      'mixkit-typewriter-classic-return-1381.wav'
+  };
+  var samples = {};
+
+  function loadSamples() {
+    if (!actx || !window.fetch) return;
+    Object.keys(FILES).forEach(function (cue) {
+      var url = SAMPLE_DIR + encodeURIComponent(FILES[cue]);
+      fetch(url)
+        .then(function (r) { return r.arrayBuffer(); })
+        .then(function (buf) { return actx.decodeAudioData(buf); })
+        .then(function (decoded) { samples[cue] = decoded; })
+        .catch(function () { /* falls back to the synth patch */ });
+    });
+  }
 
   function unlock() {
     if (actx) {
@@ -22,6 +48,7 @@
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { actx = new AC(); } catch (e) { actx = null; }
+    loadSamples();
   }
 
   function tone(freq, dur, type, vol, freq2) {
@@ -57,6 +84,8 @@
       tone(880, 0.35, 'sine', 0.08, 1320);
       tone(1320, 0.5, 'sine', 0.05, 1760);
     },
+    ink:       function () { tone(880, 0.07, 'sine', 0.05, 1320); },
+    bounce:    function () { tone(90, 0.18, 'square', 0.09, 45); tone(420, 0.10, 'triangle', 0.05, 620); },
     bell:      function () { tone(1568, 0.6, 'sine', 0.05, 1400); }
   };
 
@@ -65,6 +94,15 @@
     tone: tone,
     patch: patch,
     play: function (name) {
+      if (!muted && actx && samples[name]) {
+        try {
+          var src = actx.createBufferSource();
+          src.buffer = samples[name];
+          src.connect(actx.destination);
+          src.start();
+          return;
+        } catch (e) { /* fall through to the synth */ }
+      }
       var fn = patch[name];
       if (fn) { try { fn(); } catch (e) {} }
     },

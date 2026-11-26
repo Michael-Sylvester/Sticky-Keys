@@ -26,6 +26,10 @@
     tutorial2: 'release to shrink.  stay capital too long and you LOCK.',
     tutorial3: 'if Windows asks about Sticky Keys: say no.',
 
+    /* the permanent control legend, bottom of the screen */
+    legend1: '\u2190 \u2192  move        SHIFT  hold to spring up and become capital',
+    legend2: 'release to shrink        hold too long and you LOCK',
+
     /* deaths — always lowercase, always quiet */
     deathCaught: 'caught by caps',
     deathLocked: 'locked in caps',
@@ -45,6 +49,13 @@
     hudSpeed: 'caps ',
 
     /* margin marker */
-    margin: 'THE MARGIN'
+    margin: 'THE MARGIN',
+
+    /* the ink box */
+    dispenser: 'INK',
+
+    /* the boss */
+    deathBoss: 'the majuscule had it',
+    gameOver: 'the page is clear'
   };
 })(window.LC = window.LC || {});

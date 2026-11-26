@@ -20,6 +20,7 @@
     die: function (message) {
       var S = LC.S;
       if (S.mode !== 'play') return;
+      if (S.ending) return;              // the page is already being cleared
       S.mode = 'dead';
       S.stateT = 0;
       S.msg = message;
@@ -29,8 +30,27 @@
                          22, LC.T.C.front, 260);
     },
 
+    /* the boss falling is the end of the game, not a death */
+    endGame: function () {
+      var S = LC.S;
+      S.mode = 'done';
+      S.stateT = 0;
+      S.msg = LC.Text.gameOver;
+      LC.Audio.play('win');
+      LC.Fx.shake(14);
+    },
+
     command: function (k) {
       var S = LC.S;
+
+      /* the menu layer owns the keyboard while it is up */
+      if (S.mode === 'menu' || S.mode === 'story' || S.mode === 'about') {
+        LC.Screen.key(k);
+        return;
+      }
+
+      /* the intro cannot be skipped: keys do nothing while it plays */
+      if (S.mode === 'intro') return;
 
       if (k === 'KeyR') { LC.Rooms.load(S.roomIndex); return; }
       if (k === 'KeyN') { LC.Rooms.load((S.roomIndex + 1) % LC.Rooms.count()); return; }
@@ -51,6 +71,24 @@
       S.frames++;
 
       switch (S.mode) {
+
+        case 'menu':
+        case 'story':
+        case 'about':
+          LC.Camera.update(dt);
+          return;
+
+        case 'intro':
+          S.introT += dt;
+          LC.Particles.update(dt);
+          LC.Fx.update(dt);
+          LC.Camera.update(dt);
+          if (S.introT >= T.INTRO_LEN || S.introSkip) {
+            S.mode = 'play';
+            S.introSkip = false;
+            LC.Input.clearShift();
+          }
+          return;
 
         case 'dead':
           S.stateT += dt;
@@ -83,11 +121,19 @@
 
       LC.Doors.update();
 
+      LC.Boss.update(dt);
+      if (S.mode !== 'play') return;
+
+      LC.Ink.update(dt);
+
+      LC.Enemies.update(dt);
+      if (S.mode !== 'play') return;
+
       LC.Front.update(dt);
       if (S.mode !== 'play') return;
 
       var body = { x: S.p.x, y: S.p.y, w: T.P_W, h: LC.Player.height() };
-      if (LC.util.overlap(body, LC.Rooms.goalRect())) {
+      if (S.room.goal && LC.util.overlap(body, LC.Rooms.goalRect())) {
         S.mode = 'win';
         S.stateT = 0;
         LC.Audio.play('win');

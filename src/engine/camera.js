@@ -27,6 +27,12 @@
       var S = LC.S, T = LC.T;
       if (!S.p) return;
       var t = Camera.target(S.p, S.roomW, T);
+
+      /* while a boss room plays its intro the camera centres on the arena, so
+         the scene happens in the middle of the room rather than over a ledge */
+      if (S.mode === 'intro') {
+        t.x = Math.max(0, S.roomW * T.TILE / 2 - T.VIEW_W / 2);
+      }
       S.cam.x = LC.util.damp(S.cam.x, t.x, T.CAM_FOLLOW, dt);
       S.cam.y = LC.util.damp(S.cam.y, t.y, T.CAM_FOLLOW, dt);
     }
