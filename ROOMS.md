@@ -248,5 +248,4 @@ The game is complete at seven rooms. If something must go before the deadline, t
 
 ## After the jam
 
-- Ink pickups (`ink`) and the enemy (`enemy`) are specified here but not built. Both are required before generated levels can use them.
 - The hold-caps challenge is not yet possible: 100 meter at 38/s gives 2.6 s of continuous capital, and a 3 s hold would kill the player. It needs pickups, a slower drain, or both.
