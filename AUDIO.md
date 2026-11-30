@@ -205,16 +205,36 @@ Log every file with its source URL and licence in `SUBMISSION.md`.
 
 ---
 
-## The shipped sounds
+## What the game actually plays
 
-Five recordings, all WAV, 906 KB together, in `assets/audio/`. `build.mjs` copies the folder to `dist/assets/` — the itch upload must include it, because `dist/index.html` is no longer self-contained for audio.
+Every sound is **synthesised at runtime** with the Web Audio API, in `src/engine/audio.js`.
+There are no audio files in the build that are played, and nothing is fetched.
 
-| cue | file |
+| cue | when |
 |---|---|
-| `shiftUp` | `ShiftUp Clunk.wav` |
-| `shiftBlocked` | `ShiftUp Jamming sound.wav` |
-| `break_line` | `Paper Tear.wav` |
-| `win`, `bell` | `Typwriter Bell.wav` |
-| `advance` | `mixkit-typewriter-classic-return-1381.wav` |
+| `shiftUp` | a spring |
+| `shiftBlocked` | no headroom, or not enough ink |
+| `airSpring` | the second spring, in the air |
+| `break_line` | a cracked line shatters |
+| `bounce` | a capital thrown off a grotesque |
+| `ink` | a drop collected |
+| `slam` | the boss hits the floor |
+| `crush` | the boss bounced off a capital |
+| `bodyHit` | the boss landing on a lowercase body |
+| `summon` | phase two is called |
+| `death` | any death |
+| `win` / `bell` | a room cleared, the ending |
 
-Samples load on the first user gesture, when the AudioContext unlocks. **Every cue falls back to its synthesised patch** if the file is missing, blocked or WebAudio is unavailable, so the game is never silent because an asset failed.
+### The recorded files
+
+Five WAVs were supplied and live in `assets/audio/`. They are **not played**: an earlier
+pass wired them to `shiftUp`, `shiftBlocked`, `break_line`, `win` and `advance`, and they were
+retired in favour of the synthesised patches.
+
+They still ship inside the zip because `build.mjs` copies the folder, and they are 905 KB of a
+767 KB archive. Removing `assets/audio/`, rebuilding and re-zipping leaves ~114 KB and changes
+nothing audible.
+
+To restore them, the seam still exists: fill `FILES` in `audio.js` with a filename per cue and
+the loader fetches and decodes on the first gesture, falling back to the synth patch when a file
+is missing or fails to decode.

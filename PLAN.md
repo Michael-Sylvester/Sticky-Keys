@@ -328,7 +328,7 @@ Seven rooms ship. The plan above this point describes a ten-level game that no l
 | 6 | the return | loop, breakable floor, upright bridge | 70 | **hand only** |
 | 7 | MAJUSCULE | the boss | none | **hand only** |
 
-**Systems that did not exist when this plan was written:** ink (drops, dispensers, the teleporting box, spilled ink that falls, settles and fades), enemies, the boss (tracking, telegraph, slam, bounce, penalty, phase two summon, break-up ending), the intro scene, and recorded audio.
+**Systems that did not exist when this plan was written:** ink (drops, dispensers, spilled ink that falls, settles and fades), enemies, the boss (tracking, telegraph, slam, bounce, penalty, phase-two summon, break-up ending), the boss intro scene, a main menu with a story screen, About, and continue-from-save, and synthesised boss audio.
 
 **Known gaps:** three of seven rooms have no automated cover. Rooms 04, 06 and 07 have never been played to completion by a human except the boss, which was played once and found easy — before the arena shrank and gained a third creature.
 

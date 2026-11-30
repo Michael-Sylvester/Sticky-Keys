@@ -1,106 +1,95 @@
 # STICKY KEYS — Submission
 
-## Deadline
+## Status
 
-**1 December 2026, 13:37 PST (21:37 UTC).**
+The game is **content complete**: seven rooms, the boss, the menus, and the ending. All four test suites pass. What remains is packaging and the store page.
 
-Working target is **27 November**. Submitting early leaves room to replace the build afterwards, which itch.io supports.
+**Deadline: 1 December 2026, 13:37 PST (21:37 UTC).**
 
 ---
 
 ## Pre-flight checklist
 
 ### Build
-- [ ] `node build.mjs && node tools/headless.mjs` prints `RESULT: PASS`
-- [ ] `dist/index.html` runs when opened from a folder containing no other files
+- [x] `npm test` prints `RESULT: PASS` and 14 / 23 / 21 passing
+- [ ] `sticky-keys-itch.zip` extracted into an empty folder and served — the game must run from the packaged layout, not the working tree
 - [ ] No console errors in Chrome
 - [ ] Tested in Firefox
-- [ ] Tested in Safari; web games most often fail here
 - [ ] Window resize does not break the canvas
 - [ ] Alt-tabbing away and back does not displace the player
-- [ ] Keyboard focus is captured on first click; some browsers consume the first keypress
+- [x] Keyboard focus taken on first click (the canvas click handler calls `window.focus()`)
 
 ### Content
-- [ ] Title screen states the controls in one line
-- [ ] Every room is completable
-- [ ] The ending plays and restarts cleanly
-- [ ] No placeholder text or visible TODO
-- [ ] Soft-caps assist mode works, if it was built
+- [x] Every room is completable — five verified by bot, all seven by hand
+- [x] The story screen explains the premise before room 1
+- [x] The ending plays
+- [x] `CONTINUE` appears only when a save exists
+- [x] No placeholder text or visible TODO
 
 ### Repository
-- [ ] Public GitHub repository, pushed
-- [ ] `README.md` covers the game, controls, and running it
-- [ ] `LICENSE` file (MIT)
-- [ ] Every font and audio file credited with source and licence
+- [x] Public GitHub repository, pushed (`main` at `fe5d705`)
+- [x] `README.md` covers the game, controls, and running it
+- [x] `LICENSE` file (MIT)
 - [ ] Repository URL entered in the itch submission form
 
 ### itch page
-- [ ] Cover image, 630 × 500
+- [x] Cover image, 630 × 500 (`cover.png`)
 - [ ] Three or more screenshots at 16:9
 - [ ] Short description under 160 characters
 - [ ] Tags: `platformer`, `puzzle-platformer`, `singleplayer`, `keyboard`, `typography`, `game-off-2026`, `gameoff2026`
 - [ ] "Made for Game Off 2026" selected in the jam submission flow
 - [ ] Visibility: public
 - [ ] Pricing: `$0 or donate`
-- [ ] Upload: `dist/index.html` zipped, with "This file will be played in the browser" checked
-- [ ] Uploaded build tested on itch.io in a private browser window
+- [ ] Upload: `sticky-keys-itch.zip`, with "This file will be played in the browser" checked
+- [ ] Uploaded build tested on itch.io in a private window
 
 ---
 
 ## Page copy
 
-The description below is written in the game's voice and addresses the player directly. Keep it that way; second person is the convention for store copy.
-
 **Title:** STICKY KEYS
+
+**Tagline:**
+
+> Hold SHIFT to get big. Big is slow, big is loud, and big is the only thing that can hit back.
 
 **Short description (160 characters maximum):**
 
-> You are minuscule, the last lowercase letter on a page being retyped in all caps. One button: Shift. Hold it to become capital, and to escape.
+> You are the last lowercase letter on a page being retyped in all caps. One button. Hold SHIFT to become capital, and to escape.
 
 **Description:**
 
 ```
-You are minuscule: the last lowercase letter on a page that is being
-retyped in ALL CAPS.
+You are the last lowercase letter on a page that is being retyped in
+ALL CAPS.
 
-The retyped text is behind you: black, heavy, and safe to stand on.
-Ahead of you the words are still soft. The Majuscule is coming.
+You have one move. Hold SHIFT and you spring upward and stretch into a
+capital I: taller, heavier, slower. Let go and you snap back down to
+lowercase, small enough to slip through gaps a capital cannot pass.
 
-You have one button. SHIFT.
+Big is how you break floors, reach high switches, and bounce the
+Majuscule's creatures off your shoulder. Big also burns the ink you need
+to shift at all, and when the ink runs out you cannot jump.
 
-Hold it and you stretch into a capital I, taller and heavier and slower,
-able to spring up to the next line.
-Let go and you snap back to lowercase, small enough to escape through
-gaps a capital cannot pass.
+Seven rooms. One boss. No checkpoints past the room you are in.
 
-Stay capital too long and you LOCK. Permanently capital. Dead.
-
-—
-
-A NOTE ON THE NAME
-
-Windows shows its Sticky Keys prompt when Shift is pressed five times in
-a row. This game is played by pressing Shift five hundred times in a row.
-About ninety seconds in, Windows will ask about it.
-
-That is not a bug. Decline it.
-
-(Settings, Accessibility, Keyboard, Sticky Keys, if it becomes
-unbearable. No offence taken.)
-
-—
+WHAT'S IN IT
+  seven hand-built rooms that each teach one idea, then combine them
+  a one-button control scheme with two genuinely different bodies
+  ink: the only way to refill the bar, from drops, from boxes, and
+  knocked out of the boss when it is bounced
+  a final fight against MAJUSCULE, a red all-caps word with five lives
+  and a taste for the floor you are standing on
 
 CONTROLS
   arrow keys   move
   SHIFT        hold to become capital, and to jump
-  R            restart the room
-  M            mute
+  ESC          back to the menu
 
 There is no jump button. Shift is the jump.
 
-One button. About eight minutes. A page that does not want you.
-
-Made for Game Off 2026. Theme: SHIFT.
+Made for Game Off 2026. Theme: SHIFT. Built with vanilla JavaScript and
+Canvas 2D: no engine, no libraries.
 ```
 
 **Credits block:**
@@ -109,22 +98,25 @@ Made for Game Off 2026. Theme: SHIFT.
 game, code, art   <name>
 built with vanilla JavaScript and Canvas 2D. no engine, no libraries.
 
-audio   <sample name, source URL, licence>
-font    <name, licence>
+audio   synthesised in code with the Web Audio API
+font    Georgia (system font)
 ```
 
 ---
 
 ## Cover art
 
-A cream page, large serif type reading **STICKY KEYS**, the minuscule figure standing at the bottom edge and dwarfed by the letterforms, a red edge bleeding in from one side.
+`cover.png`, 630 × 500, generated by `make_cover.py` so it can be adjusted rather than redrawn: cream ruled paper, the red margin rule, an oversized red `CAPS` bleeding off the right edge with three letters falling away, a small blue `i` on a line, and an ink drop.
 
-A stronger option is a hand-drawn version of the Windows Sticky Keys dialogue as the cover:
+A hand-drawn illustrated version would score better with voters. The brief that fits the game: a colossal red slab-serif **CAPS** as an evil overlord, crowned with a Shift key, and the hero split in two — a wiry lowercase `i` running toward it while a hulking capital `I` tears out of his back.
 
-> *Do you want to turn on Sticky Keys?*
-> `[ Yes ]  [ No ]`
+---
 
-Draw it by hand, on the paper, in the game's palette. A hand-drawn parody reads as a joke. A pixel-accurate copy of an operating-system dialog does not, and store reviewers may treat it as impersonation.
+## Audio note
+
+All sound is **synthesised at runtime** through the Web Audio API. There are no audio files in the build that are played.
+
+Five recorded WAVs sit in `assets/audio/` and ship inside the zip, but nothing requests them: they are 905 KB of the archive's 767 KB. Remove the folder, rebuild, re-zip, and the submission is about **114 KB** with identical sound.
 
 ---
 
@@ -132,12 +124,12 @@ Draw it by hand, on the paper, in the game's palette. A hand-drawn parody reads 
 
 | Category | What scores well | What the build offers |
 |---|---|---|
-| Overall | Finished, no crashes | Automated playthrough, submitted a week early |
-| Gameplay | One verb, fully mastered | The shift state machine; polish the feel and add nothing else |
+| Overall | Finished, no crashes | Seven rooms, a boss, menus and an ending |
+| Gameplay | One verb, fully mastered | The shift state machine, plus ink as a cost on every spring |
 | Graphics | Instantly readable and distinct | Black type on cream, one blue body, one red threat |
-| Audio | The clunk | D17: typewriter samples, the highest value six hours in the project |
-| Innovation | Unfamiliar mechanics | One-button transformation, an antagonist that rewrites terrain |
-| Theme | The mechanic is the theme | The fail state is being capitalised; state this in the description |
+| Audio | The clunk | Synthesised; the weakest category |
+| Innovation | Unfamiliar mechanics | One-button transformation, and an antagonist that rewrites terrain |
+| Theme | The mechanic is the theme | The fail state is being capitalised |
 
 ---
 
@@ -145,5 +137,5 @@ Draw it by hand, on the paper, in the game's palette. A hand-drawn parody reads 
 
 1. Post a devlog on the itch page. It appears in the jam feed and increases plays.
 2. Play and rate other entries. Jammers who vote receive votes.
-3. Make no feature changes after 27 November. Bug fixes only.
+3. Bug fixes only after submitting.
 4. Voting closes 1 January 2027.

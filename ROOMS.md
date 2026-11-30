@@ -244,7 +244,7 @@ The following were rooms and are now **generator chunks** rather than levels:
 
 ## Cut order
 
-If the schedule slips, remove in this order: **08, 09c, 10**. The game is complete without them, ending on the ascent.
+The game is complete at seven rooms. If something must go before the deadline, the boss room (07) is the only cut that leaves a coherent game, and it would end on room 06. Everything else is load-bearing.
 
 ## After the jam
 
