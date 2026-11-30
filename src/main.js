@@ -81,27 +81,46 @@
       if (m) LC.Rooms.load(parseInt(m[1], 10) - 1);
     } catch (e) { /* file:// with no query string */ }
 
-    /* ---- the menu button: click it, or press Escape ---- */
-    if (cv.addEventListener) cv.addEventListener('click', function (ev) {
-      if (LC.S.mode === 'menu' || LC.S.mode === 'story' || LC.S.mode === 'about') return;
+    /* ---- pointer: the menu screens and the in-game MENU button ---- */
+    function pointer(ev) {
       var box = cv.getBoundingClientRect();
-      var sx = (ev.clientX - box.left) * (LC.T.W / box.width);
-      var sy = (ev.clientY - box.top) * (LC.T.H / box.height);
+      return {
+        x: (ev.clientX - box.left) * (LC.T.W / box.width),
+        y: (ev.clientY - box.top) * (LC.T.H / box.height)
+      };
+    }
+
+    function screenUp() {
+      var m = LC.S.mode;
+      return m === 'menu' || m === 'story' || m === 'about';
+    }
+
+    if (cv.addEventListener) cv.addEventListener('click', function (ev) {
+      /* an embedded game only receives keys once its frame has focus */
+      try { window.focus(); } catch (e) { /* not fatal */ }
+      var p = pointer(ev);
+      if (screenUp()) { LC.Screen.click(p.x, p.y); return; }
       var r = menuRect();
-      if (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h) toMenu();
+      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) toMenu();
     });
 
     window.addEventListener('keydown', function (ev) {
       if (ev.code === 'Escape') toMenu();
     });
 
-    /* ---- hover state for the menu button ---- */
+    /* ---- hover ---- */
     if (cv.addEventListener) cv.addEventListener('mousemove', function (ev) {
-      var box = cv.getBoundingClientRect();
-      var sx = (ev.clientX - box.left) * (LC.T.W / box.width);
-      var sy = (ev.clientY - box.top) * (LC.T.H / box.height);
+      var p = pointer(ev);
+
+      if (screenUp()) {
+        hoverMenu = false;
+        var overItem = LC.Screen.hover(p.x, p.y);
+        cv.style.cursor = overItem ? 'pointer' : 'default';
+        return;
+      }
+
       var r = menuRect();
-      hoverMenu = (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h);
+      hoverMenu = (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
       cv.style.cursor = hoverMenu ? 'pointer' : 'default';
     });
 

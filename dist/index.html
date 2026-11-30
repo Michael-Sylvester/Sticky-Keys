@@ -689,11 +689,22 @@
         LC.Audio.unlock();
         keys[k] = true;
 
-        if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'Space') {
+        if (k === 'ShiftLeft' || k === 'ShiftRight') {
           if (!shiftHeld) {
             shiftHeld = true;
             if (Input.onShiftPress) Input.onShiftPress();
           }
+          return;
+        }
+
+        /* Space is both a jump and a way to confirm in menus, so it does the
+           shift press and still reaches the command layer */
+        if (k === 'Space') {
+          if (!shiftHeld) {
+            shiftHeld = true;
+            if (Input.onShiftPress) Input.onShiftPress();
+          }
+          if (Input.onCommand) Input.onCommand(k);
           return;
         }
 
@@ -2148,6 +2159,59 @@
       return out;
     },
 
+    /* where each menu item sits, in screen space. The renderer draws at these
+       coordinates and the mouse is tested against them, so the two cannot
+       drift apart. */
+    itemRect: function (m) {
+      var T = LC.T;
+      return { x: T.W / 2 - 170, y: 320 + m * 40 - 24, w: 340, h: 40 };
+    },
+
+    /* mouse over the menu: highlight whatever is under the pointer */
+    hover: function (x, y) {
+      var S = LC.S;
+      if (S.mode !== 'menu') return false;
+      var items = Screen.items();
+      for (var m = 0; m < items.length; m++) {
+        var r = Screen.itemRect(m);
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+          S.menuIdx = m;
+          return true;
+        }
+      }
+      return false;
+    },
+
+    /* mouse click: choose whatever is under the pointer */
+    click: function (x, y) {
+      var S = LC.S;
+
+      if (S.mode === 'story') { S.mode = 'play'; LC.Rooms.load(0); return true; }
+      if (S.mode === 'about') { S.mode = 'menu'; S.menuIdx = 0; return true; }
+      if (S.mode !== 'menu') return false;
+
+      var items = Screen.items();
+      for (var m = 0; m < items.length; m++) {
+        var r = Screen.itemRect(m);
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+          S.menuIdx = m;
+          Screen.choose();
+          return true;
+        }
+      }
+      return false;
+    },
+
+    /* act on the highlighted item */
+    choose: function () {
+      var S = LC.S;
+      var items = Screen.items();
+      var it = items[S.menuIdx] || items[0];
+      if (it.id === 'start') { Screen.save(0); S.mode = 'story'; }
+      else if (it.id === 'continue') { S.mode = 'play'; LC.Rooms.load(Screen.savedRoom()); }
+      else { S.mode = 'about'; }
+    },
+
     key: function (k) {
       var S = LC.S;
 
@@ -2166,11 +2230,7 @@
         S.menuIdx = (S.menuIdx + 1) % items.length; return;
       }
       if (k !== 'Enter' && k !== 'Space') return;
-
-      var it = items[S.menuIdx] || items[0];
-      if (it.id === 'start') { Screen.save(0); S.mode = 'story'; }
-      else if (it.id === 'continue') { S.mode = 'play'; LC.Rooms.load(Screen.savedRoom()); }
-      else { S.mode = 'about'; }
+      Screen.choose();
     },
 
     /* called every frame from the renderer */
@@ -3184,27 +3244,46 @@
       if (m) LC.Rooms.load(parseInt(m[1], 10) - 1);
     } catch (e) { /* file:// with no query string */ }
 
-    /* ---- the menu button: click it, or press Escape ---- */
-    if (cv.addEventListener) cv.addEventListener('click', function (ev) {
-      if (LC.S.mode === 'menu' || LC.S.mode === 'story' || LC.S.mode === 'about') return;
+    /* ---- pointer: the menu screens and the in-game MENU button ---- */
+    function pointer(ev) {
       var box = cv.getBoundingClientRect();
-      var sx = (ev.clientX - box.left) * (LC.T.W / box.width);
-      var sy = (ev.clientY - box.top) * (LC.T.H / box.height);
+      return {
+        x: (ev.clientX - box.left) * (LC.T.W / box.width),
+        y: (ev.clientY - box.top) * (LC.T.H / box.height)
+      };
+    }
+
+    function screenUp() {
+      var m = LC.S.mode;
+      return m === 'menu' || m === 'story' || m === 'about';
+    }
+
+    if (cv.addEventListener) cv.addEventListener('click', function (ev) {
+      /* an embedded game only receives keys once its frame has focus */
+      try { window.focus(); } catch (e) { /* not fatal */ }
+      var p = pointer(ev);
+      if (screenUp()) { LC.Screen.click(p.x, p.y); return; }
       var r = menuRect();
-      if (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h) toMenu();
+      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) toMenu();
     });
 
     window.addEventListener('keydown', function (ev) {
       if (ev.code === 'Escape') toMenu();
     });
 
-    /* ---- hover state for the menu button ---- */
+    /* ---- hover ---- */
     if (cv.addEventListener) cv.addEventListener('mousemove', function (ev) {
-      var box = cv.getBoundingClientRect();
-      var sx = (ev.clientX - box.left) * (LC.T.W / box.width);
-      var sy = (ev.clientY - box.top) * (LC.T.H / box.height);
+      var p = pointer(ev);
+
+      if (screenUp()) {
+        hoverMenu = false;
+        var overItem = LC.Screen.hover(p.x, p.y);
+        cv.style.cursor = overItem ? 'pointer' : 'default';
+        return;
+      }
+
       var r = menuRect();
-      hoverMenu = (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h);
+      hoverMenu = (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
       cv.style.cursor = hoverMenu ? 'pointer' : 'default';
     });
 

@@ -79,6 +79,59 @@
       return out;
     },
 
+    /* where each menu item sits, in screen space. The renderer draws at these
+       coordinates and the mouse is tested against them, so the two cannot
+       drift apart. */
+    itemRect: function (m) {
+      var T = LC.T;
+      return { x: T.W / 2 - 170, y: 320 + m * 40 - 24, w: 340, h: 40 };
+    },
+
+    /* mouse over the menu: highlight whatever is under the pointer */
+    hover: function (x, y) {
+      var S = LC.S;
+      if (S.mode !== 'menu') return false;
+      var items = Screen.items();
+      for (var m = 0; m < items.length; m++) {
+        var r = Screen.itemRect(m);
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+          S.menuIdx = m;
+          return true;
+        }
+      }
+      return false;
+    },
+
+    /* mouse click: choose whatever is under the pointer */
+    click: function (x, y) {
+      var S = LC.S;
+
+      if (S.mode === 'story') { S.mode = 'play'; LC.Rooms.load(0); return true; }
+      if (S.mode === 'about') { S.mode = 'menu'; S.menuIdx = 0; return true; }
+      if (S.mode !== 'menu') return false;
+
+      var items = Screen.items();
+      for (var m = 0; m < items.length; m++) {
+        var r = Screen.itemRect(m);
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+          S.menuIdx = m;
+          Screen.choose();
+          return true;
+        }
+      }
+      return false;
+    },
+
+    /* act on the highlighted item */
+    choose: function () {
+      var S = LC.S;
+      var items = Screen.items();
+      var it = items[S.menuIdx] || items[0];
+      if (it.id === 'start') { Screen.save(0); S.mode = 'story'; }
+      else if (it.id === 'continue') { S.mode = 'play'; LC.Rooms.load(Screen.savedRoom()); }
+      else { S.mode = 'about'; }
+    },
+
     key: function (k) {
       var S = LC.S;
 
@@ -97,11 +150,7 @@
         S.menuIdx = (S.menuIdx + 1) % items.length; return;
       }
       if (k !== 'Enter' && k !== 'Space') return;
-
-      var it = items[S.menuIdx] || items[0];
-      if (it.id === 'start') { Screen.save(0); S.mode = 'story'; }
-      else if (it.id === 'continue') { S.mode = 'play'; LC.Rooms.load(Screen.savedRoom()); }
-      else { S.mode = 'about'; }
+      Screen.choose();
     },
 
     /* called every frame from the renderer */

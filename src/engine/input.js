@@ -35,11 +35,22 @@
         LC.Audio.unlock();
         keys[k] = true;
 
-        if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'Space') {
+        if (k === 'ShiftLeft' || k === 'ShiftRight') {
           if (!shiftHeld) {
             shiftHeld = true;
             if (Input.onShiftPress) Input.onShiftPress();
           }
+          return;
+        }
+
+        /* Space is both a jump and a way to confirm in menus, so it does the
+           shift press and still reaches the command layer */
+        if (k === 'Space') {
+          if (!shiftHeld) {
+            shiftHeld = true;
+            if (Input.onShiftPress) Input.onShiftPress();
+          }
+          if (Input.onCommand) Input.onCommand(k);
           return;
         }
 
